@@ -1,0 +1,203 @@
+services:
+  # 0. HAProxy Load Balancer
+# 0. HAProxy Load Balancer
+  haproxy:
+    image: haproxy:2.9-alpine
+    container_name: haproxy-lb
+    restart: always
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    depends_on:
+      emqx-1:
+        condition: service_healthy
+      emqx-2:
+        condition: service_healthy
+      emqx-3:
+        condition: service_healthy
+
+  # 1. Cụm EMQX 3 nút
+  emqx-1:
+    image: emqx/emqx:5.8.0
+    container_name: emqx-1
+    hostname: node1.emqx.io
+    environment:
+      - EMQX_NODE__NAME=emqx@node1.emqx.io
+      - EMQX_CLUSTER__DISCOVERY_STRATEGY=static
+      - EMQX_CLUSTER__STATIC__SEEDS="emqx@node1.emqx.io,emqx@node2.emqx.io,emqx@node3.emqx.io"
+    healthcheck:
+      test: ["CMD", "/opt/emqx/bin/emqx", "ctl", "status"]
+      interval: 5s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  emqx-2:
+    image: emqx/emqx:5.8.0
+    container_name: emqx-2
+    hostname: node2.emqx.io
+    environment:
+      - EMQX_NODE__NAME=emqx@node2.emqx.io
+      - EMQX_CLUSTER__DISCOVERY_STRATEGY=static
+      - EMQX_CLUSTER__STATIC__SEEDS="emqx@node1.emqx.io,emqx@node2.emqx.io,emqx@node3.emqx.io"
+    healthcheck:
+      test: ["CMD", "/opt/emqx/bin/emqx", "ctl", "status"]
+      interval: 5s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  emqx-3:
+    image: emqx/emqx:5.8.0
+    container_name: emqx-3
+    hostname: node3.emqx.io
+    environment:
+      - EMQX_NODE__NAME=emqx@node3.emqx.io
+      - EMQX_CLUSTER__DISCOVERY_STRATEGY=static
+      - EMQX_CLUSTER__STATIC__SEEDS="emqx@node1.emqx.io,emqx@node2.emqx.io,emqx@node3.emqx.io"
+    ports:
+      - "18083:18083"
+    healthcheck:
+      test: ["CMD", "/opt/emqx/bin/emqx", "ctl", "status"]
+      interval: 5s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  # 2. Bộ đệm Kafka (Sử dụng Redpanda tương thích Kafka 100%, siêu nhẹ)
+  kafka:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.1.1
+    container_name: kafka-broker
+    command:
+      - redpanda
+      - start
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://kafka:9092,external://localhost:19092
+      - --smp 1
+      - --memory 512M
+      - --mode dev-container
+    ports:
+      - "19092:19092"
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Container khởi tạo sẵn Topic sensor-raw (6 partitions) và sensor-dlq
+# Container khởi tạo sẵn Topic sensor-raw (6 partitions) và sensor-dlq
+  kafka-init:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.1.1
+    container_name: kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: /bin/sh -c
+    command:
+      - |
+        rpk topic create sensor-raw -p 6 -r 1 --brokers kafka:9092 || true
+        rpk topic create sensor-dlq -p 1 -r 1 --brokers kafka:9092 || true
+        echo "Đã khởi tạo xong Kafka Topics!"
+
+  # 3. Redis (Dedup Cache & Device Shadow)
+  redis:
+    image: redis:7.2-alpine
+    container_name: redis-cache
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # 4. TimescaleDB
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    container_name: timescaledb-primary
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=iot_user
+      - POSTGRES_PASSWORD=iot_password
+      - POSTGRES_DB=iot_db
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - tsdb_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iot_user -d iot_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # 5. Ingestion Worker (MQTT -> Kafka) - Không đặt container_name cứng để scale nhiều bản
+  worker:
+    build: ./worker
+    restart: on-failure
+    environment:
+      - MQTT_BROKER=haproxy
+      - MQTT_PORT=1883
+      - KAFKA_BROKERS=kafka:9092
+    depends_on:
+      haproxy:
+        condition: service_started
+      kafka-init:
+        condition: service_completed_successfully
+
+  # 6. DB Writer (Kafka -> Redis Dedup -> TimescaleDB)
+  writer:
+    build: ./writer
+    restart: on-failure
+    environment:
+      - KAFKA_BROKERS=kafka:9092
+      - KAFKA_GROUP=iot-db-writer-group
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - DB_HOST=timescaledb
+      - DB_PORT=5432
+      - DB_USER=iot_user
+      - DB_PASSWORD=iot_password
+      - DB_NAME=iot_db
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      timescaledb:
+        condition: service_healthy
+
+  # 7. Grafana
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    depends_on:
+      - timescaledb
+
+  # 8. FastAPI (Tầng ứng dụng truy vấn Redis Shadow & TimescaleDB)
+  api:
+    build: ./api
+    container_name: iot-api
+    ports:
+      - "8000:8000"
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - DB_HOST=timescaledb
+      - DB_PORT=5432
+      - DB_USER=iot_user
+      - DB_PASSWORD=iot_password
+      - DB_NAME=iot_db
+    depends_on:
+      redis:
+        condition: service_healthy
+      timescaledb:
+        condition: service_healthy
+
+volumes:
+  tsdb_data:

@@ -1,0 +1,2950 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DEEP DISTRIBUTED SYSTEMS X-RAY &amp; SCADA OBSERVABILITY</title>
+
+  <!-- Google Fonts: Inter, JetBrains Mono, Orbitron -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            scada: {
+              bg: '#070a10',
+              surface: '#0d1322',
+              card: '#121b2f',
+              cardHover: '#182542',
+              border: 'rgba(56, 189, 248, 0.15)',
+              borderActive: '#38bdf8',
+              cyan: '#00f2fe',
+              emerald: '#10b981',
+              amber: '#f59e0b',
+              crimson: '#ef4444',
+              purple: '#a855f7'
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+            cyber: ['Orbitron', 'sans-serif']
+          },
+          animation: {
+            'pulse-fast': 'pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+            'shake': 'shake 0.4s ease-in-out infinite',
+            'glow-cyan': 'glowCyan 2s ease-in-out infinite alternate',
+            'glow-red': 'glowRed 1s ease-in-out infinite alternate',
+            'beam': 'laserBeam 1.5s linear infinite'
+          },
+          keyframes: {
+            shake: {
+              '0%, 100%': { transform: 'translateX(0)' },
+              '20%, 60%': { transform: 'translateX(-4px) translateY(1px)' },
+              '40%, 80%': { transform: 'translateX(4px) translateY(-1px)' }
+            },
+            glowCyan: {
+              '0%': { filter: 'drop-shadow(0 0 4px rgba(0, 242, 254, 0.3))' },
+              '100%': { filter: 'drop-shadow(0 0 16px rgba(0, 242, 254, 0.9))' }
+            },
+            glowRed: {
+              '0%': { filter: 'drop-shadow(0 0 4px rgba(239, 68, 68, 0.4))' },
+              '100%': { filter: 'drop-shadow(0 0 20px rgba(239, 68, 68, 1))' }
+            },
+            laserBeam: {
+              '0%': { strokeDashoffset: '40' },
+              '100%': { strokeDashoffset: '0' }
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- FontAwesome 6 CDN -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <style>
+    /* Custom Scrollbar for SCADA Look */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #070a10;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 3px;
+      border: 1px solid rgba(56, 189, 248, 0.2);
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #38bdf8;
+    }
+
+    /* Cyberpunk Grid Background */
+    .cyber-grid-bg {
+      background-color: #070a10;
+      background-image: 
+        radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.08) 0%, transparent 60%),
+        linear-gradient(rgba(56, 189, 248, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56, 189, 248, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 32px 32px, 32px 32px;
+    }
+
+    /* Glassmorphism */
+    .scada-glass {
+      background: rgba(13, 19, 34, 0.78);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.14);
+    }
+    .scada-glass:hover {
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+
+    /* SVG Dynamic Wires */
+    .kafka-wire {
+      stroke-linecap: round;
+      fill: none;
+      transition: stroke 0.3s, stroke-width 0.3s;
+    }
+    .wire-active {
+      stroke-dasharray: 8 6;
+      animation: wireStream 1.2s linear infinite;
+    }
+    .wire-dimmed {
+      opacity: 0.15;
+      stroke-dasharray: none;
+    }
+    .wire-highlight {
+      stroke: #00f2fe !important;
+      stroke-width: 4px !important;
+      filter: drop-shadow(0 0 8px #00f2fe);
+      stroke-dasharray: 10 5;
+      animation: wireStream 0.6s linear infinite !important;
+    }
+    @keyframes wireStream {
+      from { stroke-dashoffset: 28; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    /* Scanlines */
+    .scanlines {
+      background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%);
+      background-size: 100% 4px;
+    }
+
+    /* Neon glows */
+    .glow-cyan { box-shadow: 0 0 18px -2px rgba(6, 182, 212, 0.5); }
+    .glow-amber { box-shadow: 0 0 20px -2px rgba(245, 158, 11, 0.6); }
+    .glow-crimson { box-shadow: 0 0 24px -2px rgba(239, 68, 68, 0.8); }
+    .glow-emerald { box-shadow: 0 0 18px -2px rgba(16, 185, 129, 0.5); }
+    .glow-purple { box-shadow: 0 0 20px -2px rgba(168, 85, 247, 0.6); }
+
+    /* Custom range slider styling */
+    input[type=range] {
+      accent-color: #38bdf8;
+    }
+  </style>
+</head>
+<body class="cyber-grid-bg text-slate-100 min-h-screen font-sans antialiased selection:bg-cyan-500 selection:text-black">
+
+  <!-- ============================================================== -->
+  <!-- 0. TOP STATUS & NAVIGATION BAR                                 -->
+  <!-- ============================================================== -->
+  <header class="border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md sticky top-0 z-40">
+    <div class="max-w-[1780px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-4">
+      
+      <!-- Brand & Title -->
+      <div class="flex items-center space-x-3.5">
+        <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-700 flex items-center justify-center shadow-lg shadow-cyan-500/20 ring-1 ring-cyan-400/50">
+          <i class="fa-solid fa-atom text-slate-950 text-xl font-bold animate-spin" style="animation-duration: 12s;"></i>
+        </div>
+        <div>
+          <div class="flex items-center space-x-2">
+            <h1 class="font-cyber text-lg md:text-xl font-black tracking-wider bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 via-sky-200 to-purple-400">
+              DEEP DISTRIBUTED SYSTEMS X-RAY SIMULATOR
+            </h1>
+            <span class="px-2 py-0.5 text-[10px] font-mono font-bold tracking-widest uppercase bg-purple-950/80 text-purple-300 border border-purple-500/40 rounded-full">
+              SCADA v2.5 PRO
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 font-mono flex items-center gap-2">
+            <span>Live Observability:</span>
+            <span class="text-slate-500">10 Edge Sensors &bull; HAProxy/3x EMQX &bull; Kafka 6P &bull; Rebalance &bull; Redis TTL &bull; TimescaleDB Batching</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Live Controls: Backend URL, Connection badge, SFX, Sync -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        
+        <!-- API URL Input -->
+        <div class="flex items-center bg-slate-900/90 border border-slate-700/80 rounded-lg px-2.5 py-1 text-xs">
+          <i class="fa-solid fa-server text-slate-400 mr-2 text-xs"></i>
+          <span class="text-slate-400 font-mono text-[11px] mr-1 hidden sm:inline">API:</span>
+          <input 
+            type="text" 
+            id="apiUrlInput" 
+            value="http://localhost:8000" 
+            class="bg-transparent border-none text-cyan-300 font-mono text-xs w-44 focus:outline-none focus:ring-0" 
+            placeholder="http://localhost:8000"
+          />
+          <button 
+            id="btnSaveApi" 
+            title="Lưu &amp; Thử kết nối lại"
+            class="ml-1 text-slate-400 hover:text-cyan-400 transition-colors p-1"
+          >
+            <i class="fa-solid fa-rotate text-xs"></i>
+          </button>
+        </div>
+
+        <!-- Connection Status Indicator (Clickable to force reconnect) -->
+        <div 
+          id="connectionStatusBadge" 
+          title="Bấm để thử kết nối lại Live API"
+          class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-emerald-950/60 border border-emerald-500/40 text-emerald-400 cursor-pointer hover:bg-emerald-900/50 transition"
+        >
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          <span id="connectionStatusText">ONLINE (LIVE API)</span>
+        </div>
+
+        <!-- Mock Mode Toggle Switch -->
+        <div class="flex items-center bg-slate-900/90 border border-slate-700/80 rounded-lg px-2.5 py-1 text-xs gap-2">
+          <label for="mockModeToggle" class="cursor-pointer text-[11px] font-mono text-slate-300 flex items-center gap-1.5 select-none">
+            <i class="fa-solid fa-vial text-amber-400 text-xs"></i>
+            Mock Mode:
+          </label>
+          <input 
+            type="checkbox" 
+            id="mockModeToggle" 
+            class="sr-only peer"
+          />
+          <div class="w-8 h-4 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3.5 after:transition-all peer-checked:bg-cyan-500 relative cursor-pointer" onclick="document.getElementById('mockModeToggle').click()"></div>
+        </div>
+
+        <!-- Audio SFX Toggle -->
+        <button 
+          id="btnToggleAudio" 
+          title="Bật/Tắt âm thanh hiệu ứng SCADA"
+          class="px-2.5 py-1 rounded-lg text-xs font-mono bg-slate-900 border border-slate-700 text-slate-300 hover:text-cyan-400 hover:border-cyan-500/50 transition flex items-center gap-1.5"
+        >
+          <i id="audioIcon" class="fa-solid fa-volume-high text-cyan-400"></i>
+          <span class="hidden md:inline text-[11px]">SFX</span>
+        </button>
+
+        <!-- Manual Refresh Button -->
+        <button 
+          id="btnRefreshNow" 
+          class="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs rounded-lg transition shadow-md shadow-cyan-600/30 flex items-center gap-1.5"
+        >
+          <i class="fa-solid fa-arrows-rotate text-xs"></i>
+          <span>Sync (2s)</span>
+        </button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- MAIN SCADA CONTAINER -->
+  <main class="max-w-[1780px] mx-auto px-4 py-4 space-y-4">
+
+    <!-- ============================================================== -->
+    <!-- 1. TOP KPI METRICS & LATENCY PERCENTILES ROW (P50/P95/P99)      -->
+    <!-- ============================================================== -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      
+      <!-- KPI 1: TimescaleDB Total Records -->
+      <div class="scada-glass rounded-xl p-4 relative overflow-hidden group hover:border-cyan-500/50 transition">
+        <div class="absolute -right-4 -bottom-4 text-cyan-500/5 group-hover:text-cyan-500/10 transition text-7xl font-cyber">
+          <i class="fa-solid fa-database"></i>
+        </div>
+        <div class="flex items-center justify-between text-xs text-slate-400 mb-1.5 font-mono">
+          <span class="flex items-center gap-1.5">
+            <i class="fa-solid fa-database text-cyan-400"></i>
+            TIMESCALEDB RECORDS
+          </span>
+          <span id="dbGrowthRate" class="text-emerald-400 text-[11px] font-mono bg-emerald-950/60 border border-emerald-500/30 px-1.5 py-0.5 rounded">
+            +0 rec/s
+          </span>
+        </div>
+        <div class="flex items-baseline space-x-2">
+          <span id="kpiTotalRecords" class="font-cyber text-2xl lg:text-3xl font-bold text-white tracking-wider">
+            236,094
+          </span>
+          <span class="text-xs text-slate-400 font-mono">bản ghi</span>
+        </div>
+        <div class="mt-2.5 flex items-center justify-between text-[11px] text-slate-400 font-mono border-t border-slate-800/80 pt-2">
+          <span>Hypertable: <span class="text-cyan-300">sensor_data</span></span>
+          <span class="text-slate-500">Live PostgreSQL 16</span>
+        </div>
+      </div>
+
+      <!-- KPI 2: Device Shadow (Redis) -->
+      <div class="scada-glass rounded-xl p-4 relative overflow-hidden group hover:border-emerald-500/50 transition">
+        <div class="absolute -right-4 -bottom-4 text-emerald-500/5 group-hover:text-emerald-500/10 transition text-7xl font-cyber">
+          <i class="fa-solid fa-microchip"></i>
+        </div>
+        <div class="flex items-center justify-between text-xs text-slate-400 mb-1.5 font-mono">
+          <span class="flex items-center gap-1.5">
+            <i class="fa-solid fa-microchip text-emerald-400"></i>
+            ONLINE DEVICE SHADOWS
+          </span>
+          <span class="flex items-center gap-1 text-emerald-400 text-[11px] font-mono">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+            TTL 30s
+          </span>
+        </div>
+        <div class="flex items-baseline space-x-2">
+          <span id="kpiOnlineCount" class="font-cyber text-2xl lg:text-3xl font-bold text-emerald-400 tracking-wider">
+            10
+          </span>
+          <span class="text-xs text-slate-400 font-mono">/ <span id="kpiTotalCount">10</span> online</span>
+        </div>
+        <div class="mt-2.5 flex items-center justify-between text-[11px] text-slate-400 font-mono border-t border-slate-800/80 pt-2">
+          <span>Redis State: <span class="text-emerald-400 font-semibold">SYNCHRONIZED</span></span>
+          <button onclick="openRedisInspectorModal()" class="text-cyan-400 hover:underline flex items-center gap-1">
+            <i class="fa-solid fa-magnifying-glass"></i> Soi TTL
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI 3: Ingestion Throughput & Batching Status -->
+      <div class="scada-glass rounded-xl p-4 relative overflow-hidden group hover:border-purple-500/50 transition">
+        <div class="absolute -right-4 -bottom-4 text-purple-500/5 group-hover:text-purple-500/10 transition text-7xl font-cyber">
+          <i class="fa-solid fa-bolt"></i>
+        </div>
+        <div class="flex items-center justify-between text-xs text-slate-400 mb-1.5 font-mono">
+          <span class="flex items-center gap-1.5">
+            <i class="fa-solid fa-bolt text-purple-400"></i>
+            THROUGHPUT &amp; BATCH
+          </span>
+          <span id="kpiBatchBadge" class="text-purple-300 text-[11px] font-mono bg-purple-950/60 border border-purple-500/30 px-1.5 py-0.5 rounded font-bold">
+            Batch: 100
+          </span>
+        </div>
+        <div class="flex items-baseline space-x-2">
+          <span id="kpiThroughput" class="font-cyber text-2xl lg:text-3xl font-bold text-purple-300 tracking-wider">
+            120
+          </span>
+          <span class="text-xs text-slate-400 font-mono">msg / sec</span>
+        </div>
+        <div class="mt-2.5 flex items-center justify-between text-[11px] text-slate-400 font-mono border-t border-slate-800/80 pt-2">
+          <span>Topic: <span class="text-purple-300 font-mono">sensor-raw (6P)</span></span>
+          <span id="kpiWritersCountTag" class="text-slate-400">2 Writers Active</span>
+        </div>
+      </div>
+
+      <!-- KPI 4: END-TO-END LATENCY PERCENTILES (P50 / P95 / P99) -->
+      <div class="scada-glass rounded-xl p-4 relative overflow-hidden group hover:border-sky-500/50 transition">
+        <div class="flex items-center justify-between text-xs text-slate-400 mb-1 font-mono">
+          <span class="flex items-center gap-1.5">
+            <i class="fa-solid fa-stopwatch text-sky-400"></i>
+            END-TO-END LATENCY
+          </span>
+          <span id="kpiLatencyStatusBadge" class="text-emerald-400 text-[10px] font-mono font-bold bg-emerald-950/60 border border-emerald-500/40 px-1.5 py-0.2 rounded">
+            OPTIMAL
+          </span>
+        </div>
+        
+        <!-- P50 / P95 / P99 Grid -->
+        <div class="grid grid-cols-3 gap-2 mt-2 font-mono">
+          <div class="bg-slate-900/90 border border-slate-800 rounded p-1.5 text-center">
+            <div class="text-[9px] text-slate-400 mb-0.5 font-bold">P50 (Median)</div>
+            <div id="metricP50" class="text-sm font-cyber font-bold text-cyan-400">14 ms</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded p-1.5 text-center">
+            <div class="text-[9px] text-slate-400 mb-0.5 font-bold">P95 (Tail)</div>
+            <div id="metricP95" class="text-sm font-cyber font-bold text-purple-400">28 ms</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded p-1.5 text-center">
+            <div class="text-[9px] text-slate-400 mb-0.5 font-bold">P99 (Worst)</div>
+            <div id="metricP99" class="text-sm font-cyber font-bold text-emerald-400">45 ms</div>
+          </div>
+        </div>
+
+        <div class="mt-2.5 flex items-center justify-between text-[11px] text-slate-400 font-mono border-t border-slate-800/80 pt-1.5">
+          <span>Trade-off: <span class="text-slate-300">Throughput vs Latency</span></span>
+          <span id="latencyFormulaTag" class="text-[10px] text-slate-500">Buffer queue ~0ms</span>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- 2. DEEP DISTRIBUTED SYSTEMS X-RAY SIMULATOR (HLD PIPELINE)     -->
+    <!-- ============================================================== -->
+    <section class="scada-glass rounded-xl p-4 border border-slate-800 relative overflow-hidden">
+      
+      <!-- Simulator Control Deck Top-Bar -->
+      <div class="flex flex-wrap items-center justify-between mb-4 border-b border-slate-800/80 pb-3 gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-400">
+            <i class="fa-solid fa-network-wired text-sm"></i>
+          </div>
+          <div>
+            <h2 class="font-cyber text-sm md:text-base tracking-wider text-slate-100 flex items-center gap-2">
+              <span>DEEP DISTRIBUTED SYSTEMS X-RAY SIMULATOR</span>
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-500/30 font-bold">
+                INTERACTIVE CANVAS
+              </span>
+            </h2>
+            <p class="text-[11px] text-slate-400 font-mono">
+              Trực quan hóa Hashing Sharding, Rebalance động, Phân vùng Kafka P0-P5 &amp; DB IOPS Bottleneck
+            </p>
+          </div>
+        </div>
+
+        <!-- Controls: Tracer Selector + Partitioning Strategy Toggle -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          
+          <!-- Packet Tracer Dropdown -->
+          <div class="flex items-center bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1 text-xs">
+            <span class="text-slate-400 font-mono text-[11px] mr-1.5 flex items-center gap-1">
+              <i class="fa-solid fa-bullseye text-cyan-400"></i>
+              Soi đường đi:
+            </span>
+            <select 
+              id="tracerSelect" 
+              class="bg-transparent border-none text-cyan-300 font-mono text-xs focus:outline-none cursor-pointer"
+            >
+              <option value="all" class="bg-slate-900 text-slate-200">Tất cả thiết bị (All)</option>
+              <option value="sensor-0001" class="bg-slate-900 text-cyan-300 font-bold" selected>Chỉ soi sensor-0001</option>
+              <option value="sensor-0002" class="bg-slate-900 text-slate-200">Chỉ soi sensor-0002</option>
+              <option value="sensor-0003" class="bg-slate-900 text-slate-200">Chỉ soi sensor-0003</option>
+            </select>
+          </div>
+
+          <!-- Partitioning Strategy Toggle -->
+          <div class="flex items-center bg-slate-900 border border-slate-700/80 rounded-lg p-1 text-xs font-mono">
+            <button 
+              id="btnStrategyKey" 
+              class="px-2.5 py-1 rounded bg-cyan-950 text-cyan-300 font-bold border border-cyan-500/40 text-[11px] flex items-center gap-1 transition"
+            >
+              <i class="fa-solid fa-key text-[10px]"></i>
+              <span>Key=device_id (FIFO)</span>
+            </button>
+            <button 
+              id="btnStrategyRoundRobin" 
+              class="px-2.5 py-1 rounded text-slate-400 hover:text-amber-300 text-[11px] flex items-center gap-1 transition ml-1"
+            >
+              <i class="fa-solid fa-shuffle text-[10px]"></i>
+              <span>Round-Robin (Đảo thứ tự)</span>
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Live Rebalancing Banner Alert (Hidden by default, flashes during rebalance) -->
+      <div 
+        id="rebalanceAlertBanner" 
+        class="hidden mb-3 bg-amber-500/20 border border-amber-400 text-amber-300 px-3.5 py-2 rounded-xl text-xs font-mono font-bold flex items-center justify-between animate-pulse"
+      >
+        <span class="flex items-center gap-2">
+          <i class="fa-solid fa-arrows-spin fa-spin text-base"></i>
+          <span>⚡ CONSUMER GROUP REBALANCING: [iot-db-writer-group] đang phân bổ lại 6 Partitions cho các node Writer sống...</span>
+        </span>
+        <span class="text-[10px] bg-amber-950 px-2 py-0.5 rounded border border-amber-500/40">EAGER REBALANCE</span>
+      </div>
+
+      <!-- Out-of-Order Alert Banner (Shows when in Round-Robin mode) -->
+      <div 
+        id="outOfOrderBanner" 
+        class="hidden mb-3 bg-rose-500/20 border border-rose-500 text-rose-300 px-3.5 py-2 rounded-xl text-xs font-mono font-bold flex items-center justify-between animate-shake"
+      >
+        <span class="flex items-center gap-2">
+          <i class="fa-solid fa-triangle-exclamation text-base"></i>
+          <span>⚠️ PHÁT HIỆN LỖI ĐẢO THỨ TỰ (OUT-OF-ORDER): Gói tin seq=15 được ghi vào TimescaleDB trước gói seq=14 do phân tán Round-Robin vào nhiều Writer!</span>
+        </span>
+        <span class="text-[10px] bg-rose-950 px-2 py-0.5 rounded border border-rose-500/40">RACE CONDITION</span>
+      </div>
+
+      <!-- MAIN 5-STAGE PIPELINE GRID WITH EMBEDDED SVG CONNECTION LAYER -->
+      <div id="pipelineCanvasWrapper" class="relative py-2">
+        
+        <!-- SVG Canvas for Dynamic Wires connecting Partitions P0..P5 -> Writers -->
+        <svg id="pipelineSvgCanvas" class="absolute inset-0 w-full h-full pointer-events-none z-10 overflow-visible"></svg>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 relative z-20">
+          
+          <!-- ============================================== -->
+          <!-- STAGE 1: EDGE SENSORS (2 Cols)                 -->
+          <!-- ============================================== -->
+          <div id="pipeStageSensors" class="md:col-span-2 bg-slate-900/90 border border-cyan-500/30 rounded-xl p-3 flex flex-col justify-between relative group hover:border-cyan-400 transition">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-400 font-bold border border-cyan-500/30">
+                  TẦNG 1: EDGE
+                </span>
+                <i class="fa-solid fa-tower-broadcast text-cyan-400"></i>
+              </div>
+              <div class="font-bold text-xs text-white">10x IoT Sensors</div>
+              <p class="text-[11px] text-slate-400 font-mono mt-0.5">Site: hanoi-01 &bull; MQTT QoS 1</p>
+
+              <!-- Sensor mini matrix -->
+              <div class="grid grid-cols-5 gap-1 my-2.5">
+                <div id="sensorNode1" class="text-center p-1 rounded bg-cyan-950/80 border border-cyan-400 text-cyan-300 font-mono text-[9px] font-bold ring-2 ring-cyan-400/40" title="sensor-0001 (Đang soi)">
+                  01
+                </div>
+                <div class="text-center p-1 rounded bg-slate-950 border border-slate-800 text-slate-400 font-mono text-[9px]">02</div>
+                <div class="text-center p-1 rounded bg-slate-950 border border-slate-800 text-slate-400 font-mono text-[9px]">03</div>
+                <div class="text-center p-1 rounded bg-slate-950 border border-slate-800 text-slate-400 font-mono text-[9px]">04</div>
+                <div class="text-center p-1 rounded bg-slate-950 border border-slate-800 text-slate-400 font-mono text-[9px]">05</div>
+                <div class="text-center p-1 rounded bg-slate-950 border border-slate-800 text-slate-400 font-mono text-[9px]">06</div>
+                <div class="text-center p-1 rounded bg-slate-950 border border-slate-800 text-slate-400 font-mono text-[9px]">07</div>
+                <div class="text-center p-1 rounded bg-slate-950 border border-slate-800 text-slate-400 font-mono text-[9px]">08</div>
+                <div class="text-center p-1 rounded bg-slate-950 border border-slate-800 text-slate-400 font-mono text-[9px]">09</div>
+                <div class="text-center p-1 rounded bg-slate-950 border border-slate-800 text-slate-400 font-mono text-[9px]">10</div>
+              </div>
+            </div>
+
+            <!-- Unplug simulator button -->
+            <div class="pt-2 border-t border-slate-800">
+              <button 
+                id="btnSimulateUnplug" 
+                onclick="toggleSensor1Power()" 
+                class="w-full py-1 px-2 rounded text-[10px] font-mono font-bold bg-slate-800 hover:bg-rose-950 hover:text-rose-300 border border-slate-700 hover:border-rose-500/50 transition flex items-center justify-center gap-1.5"
+              >
+                <i class="fa-solid fa-power-off text-emerald-400" id="sensor1PowerIcon"></i>
+                <span id="sensor1PowerText">Rút điện sensor-0001</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- ============================================== -->
+          <!-- STAGE 2: INGESTION CLUSTER (2 Cols)            -->
+          <!-- ============================================== -->
+          <div id="pipeStageBroker" class="md:col-span-2 bg-slate-900/90 border border-blue-500/30 rounded-xl p-3 flex flex-col justify-between relative group hover:border-blue-400 transition">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-950 text-blue-400 font-bold border border-blue-500/30">
+                  TẦNG 2: INGESTION
+                </span>
+                <i class="fa-solid fa-server text-blue-400"></i>
+              </div>
+              
+              <!-- HAProxy Load Balancer -->
+              <div class="bg-slate-950/80 p-2 rounded-lg border border-slate-800 mb-2">
+                <div class="flex justify-between items-center text-[11px] font-mono">
+                  <span class="font-bold text-slate-200">HAProxy :1883</span>
+                  <span class="text-emerald-400 text-[9px]">ROUND-ROBIN</span>
+                </div>
+              </div>
+
+              <!-- 3x EMQX Broker Cluster -->
+              <div class="bg-slate-950/80 p-2 rounded-lg border border-slate-800 mb-2">
+                <div class="text-[10px] font-mono text-slate-400 mb-1 flex justify-between">
+                  <span>3x EMQX CLUSTER</span>
+                  <span class="text-blue-400 text-[9px]">Mnesia</span>
+                </div>
+                <div class="grid grid-cols-3 gap-1 text-[9px] font-mono text-center">
+                  <span class="bg-blue-950/70 text-blue-300 border border-blue-600/40 rounded py-0.5">emqx-1</span>
+                  <span id="nodeEmqx2" class="bg-blue-950/70 text-blue-300 border border-blue-600/40 rounded py-0.5">emqx-2</span>
+                  <span class="bg-blue-950/70 text-blue-300 border border-blue-600/40 rounded py-0.5">emqx-3</span>
+                </div>
+              </div>
+
+              <!-- Ingestion Workers Pool -->
+              <div class="bg-slate-950/80 p-2 rounded-lg border border-slate-800">
+                <div class="flex items-center justify-between text-[10px] font-mono mb-1">
+                  <span class="text-slate-300">Workers Pool</span>
+                  <div class="flex items-center gap-1">
+                    <button onclick="scaleWorkers(-1)" class="w-4 h-4 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-[10px] flex items-center justify-center">-</button>
+                    <span id="workersCountBadge" class="font-bold text-blue-400 px-1">2</span>
+                    <button onclick="scaleWorkers(1)" class="w-4 h-4 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-[10px] flex items-center justify-center">+</button>
+                  </div>
+                </div>
+                <div class="text-[9px] font-mono text-slate-400">$share/workers/telemetry</div>
+              </div>
+            </div>
+
+            <!-- Hash Formula Info Box -->
+            <div id="hashFormulaBox" class="mt-2 p-1.5 rounded bg-blue-950/50 border border-blue-500/30 text-[10px] font-mono text-cyan-300">
+              <span class="text-slate-400">Kafka Key:</span> Hash("sensor-0001") % 6 = <strong class="text-cyan-400 font-cyber">P2</strong>
+            </div>
+          </div>
+
+          <!-- ============================================== -->
+          <!-- STAGE 3: KAFKA 6 PARTITIONS & DLQ (3 Cols)     -->
+          <!-- ============================================== -->
+          <div id="pipeStageKafka" class="md:col-span-3 bg-slate-900/90 border border-purple-500/30 rounded-xl p-3 flex flex-col justify-between relative group hover:border-purple-400 transition">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 font-bold border border-purple-500/30">
+                  TẦNG 3: KAFKA 6P + DLQ
+                </span>
+                <span class="text-[10px] font-mono text-purple-400 font-bold">topic: sensor-raw</span>
+              </div>
+
+              <!-- 6 Partitions Stack (P0..P5) -->
+              <div class="space-y-1.5 my-2">
+                
+                <!-- Partition 0 -->
+                <div id="partRow0" class="partition-row bg-slate-950/90 border border-slate-800 rounded px-2 py-1 flex items-center justify-between text-xs font-mono transition">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-500 part-dot"></span>
+                    <span class="font-cyber font-bold text-purple-300 text-[11px]">P0</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <div class="w-16 bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                      <div id="pLagBar0" class="h-full bg-purple-500 transition-all duration-300" style="width: 8%;"></div>
+                    </div>
+                    <span id="pOff0" class="text-[10px] text-slate-400">off: 39,410</span>
+                  </div>
+                </div>
+
+                <!-- Partition 1 -->
+                <div id="partRow1" class="partition-row bg-slate-950/90 border border-slate-800 rounded px-2 py-1 flex items-center justify-between text-xs font-mono transition">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-500 part-dot"></span>
+                    <span class="font-cyber font-bold text-purple-300 text-[11px]">P1</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <div class="w-16 bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                      <div id="pLagBar1" class="h-full bg-purple-500 transition-all duration-300" style="width: 12%;"></div>
+                    </div>
+                    <span id="pOff1" class="text-[10px] text-slate-400">off: 39,412</span>
+                  </div>
+                </div>
+
+                <!-- Partition 2 (Highlighted for sensor-0001) -->
+                <div id="partRow2" class="partition-row bg-slate-950/90 border border-cyan-400 rounded px-2 py-1 flex items-center justify-between text-xs font-mono ring-2 ring-cyan-400/40 glow-cyan transition">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping part-dot"></span>
+                    <span class="font-cyber font-bold text-cyan-300 text-[11px]">P2</span>
+                    <span class="text-[8px] bg-cyan-950 text-cyan-400 font-bold px-1 rounded border border-cyan-400/40 hidden sm:inline">TARGET</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <div class="w-16 bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                      <div id="pLagBar2" class="h-full bg-cyan-400 transition-all duration-300" style="width: 15%;"></div>
+                    </div>
+                    <span id="pOff2" class="text-[10px] text-cyan-300 font-bold">off: 39,435</span>
+                  </div>
+                </div>
+
+                <!-- Partition 3 -->
+                <div id="partRow3" class="partition-row bg-slate-950/90 border border-slate-800 rounded px-2 py-1 flex items-center justify-between text-xs font-mono transition">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-500 part-dot"></span>
+                    <span class="font-cyber font-bold text-purple-300 text-[11px]">P3</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <div class="w-16 bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                      <div id="pLagBar3" class="h-full bg-purple-500 transition-all duration-300" style="width: 10%;"></div>
+                    </div>
+                    <span id="pOff3" class="text-[10px] text-slate-400">off: 39,408</span>
+                  </div>
+                </div>
+
+                <!-- Partition 4 -->
+                <div id="partRow4" class="partition-row bg-slate-950/90 border border-slate-800 rounded px-2 py-1 flex items-center justify-between text-xs font-mono transition">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-500 part-dot"></span>
+                    <span class="font-cyber font-bold text-purple-300 text-[11px]">P4</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <div class="w-16 bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                      <div id="pLagBar4" class="h-full bg-purple-500 transition-all duration-300" style="width: 8%;"></div>
+                    </div>
+                    <span id="pOff4" class="text-[10px] text-slate-400">off: 39,400</span>
+                  </div>
+                </div>
+
+                <!-- Partition 5 -->
+                <div id="partRow5" class="partition-row bg-slate-950/90 border border-slate-800 rounded px-2 py-1 flex items-center justify-between text-xs font-mono transition">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-500 part-dot"></span>
+                    <span class="font-cyber font-bold text-purple-300 text-[11px]">P5</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <div class="w-16 bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                      <div id="pLagBar5" class="h-full bg-purple-500 transition-all duration-300" style="width: 14%;"></div>
+                    </div>
+                    <span id="pOff5" class="text-[10px] text-slate-400">off: 39,429</span>
+                  </div>
+                </div>
+
+              </div>
+
+              <!-- DEAD LETTER QUEUE (DLQ) BOX -->
+              <div 
+                id="pipeKafkaDlqBox" 
+                onclick="openDlqModal()" 
+                class="mt-2.5 p-2 rounded-lg bg-rose-950/40 border border-rose-500/40 hover:border-rose-400 cursor-pointer transition flex items-center justify-between group/dlq"
+              >
+                <div class="flex items-center gap-2">
+                  <div class="w-6 h-6 rounded bg-rose-900/60 border border-rose-500/50 flex items-center justify-center text-rose-300 text-xs">
+                    <i class="fa-solid fa-skull-crossbones"></i>
+                  </div>
+                  <div>
+                    <div class="text-[11px] font-mono font-bold text-rose-300">topic: sensor-dlq</div>
+                    <div class="text-[9px] font-mono text-slate-400">Poison Pills Isolated</div>
+                  </div>
+                </div>
+                <div class="text-right">
+                  <span id="dlqCounterBadge" class="px-2 py-0.5 rounded-full bg-rose-900 text-rose-200 font-cyber font-bold text-xs">
+                    0
+                  </span>
+                  <div class="text-[9px] text-rose-400 underline mt-0.5">Soi &amp; Replay &rarr;</div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- ========================================================== -->
+          <!-- STAGE 4: WRITERS CLUSTER & REDIS DEDUP / STATE (3 Cols)    -->
+          <!-- ========================================================== -->
+          <div id="pipeStageWriters" class="md:col-span-3 bg-slate-900/90 border border-amber-500/30 rounded-xl p-3 flex flex-col justify-between relative group hover:border-amber-400 transition">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-950 text-amber-400 font-bold border border-amber-500/30">
+                  TẦNG 4: CONSUMER GROUP &amp; DEDUP
+                </span>
+                
+                <!-- Writers Scale Out / Scale In Controls -->
+                <div class="flex items-center gap-1 font-mono text-xs">
+                  <span class="text-slate-400 text-[10px]">Writers:</span>
+                  <button onclick="scaleWriters(-1)" title="Scale in 1 writer" class="w-5 h-5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-xs flex items-center justify-center font-bold">-</button>
+                  <span id="activeWritersLabel" class="font-cyber font-bold text-amber-300 px-1">2</span>
+                  <button onclick="scaleWriters(1)" title="Scale out 1 writer" class="w-5 h-5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-xs flex items-center justify-center font-bold">+</button>
+                </div>
+              </div>
+
+              <!-- Writers Container (Writer-1 .. Writer-4) -->
+              <div id="writersCardsContainer" class="space-y-1.5 my-2">
+                <!-- Dynamically Rendered by JavaScript -->
+              </div>
+
+              <!-- REDIS CACHE & DEDUP INSPECTOR CARD -->
+              <div 
+                id="pipeRedisCard" 
+                onclick="openRedisInspectorModal()"
+                class="mt-2.5 p-2 rounded-lg bg-amber-950/40 border border-amber-500/40 hover:border-amber-400 cursor-pointer transition flex items-center justify-between"
+              >
+                <div class="flex items-center gap-2">
+                  <div class="w-6 h-6 rounded bg-amber-900/60 border border-amber-500/50 flex items-center justify-center text-amber-300 text-xs">
+                    <i class="fa-solid fa-filter"></i>
+                  </div>
+                  <div>
+                    <div class="text-[11px] font-mono font-bold text-amber-300 flex items-center gap-1.5">
+                      <span>REDIS DEDUP &amp; TTL</span>
+                      <span class="text-[9px] bg-emerald-950 text-emerald-400 px-1 rounded border border-emerald-500/30">SET NX</span>
+                    </div>
+                    <div class="text-[9px] font-mono text-slate-400">Heartbeat (30s) &bull; Dedup (300s)</div>
+                  </div>
+                </div>
+                <div class="text-right">
+                  <span class="text-[9px] text-amber-300 underline font-mono flex items-center gap-1">
+                    <i class="fa-solid fa-chart-line text-[10px]"></i> Soi Bộ Nhớ
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- BATCH SIZE SLIDER -->
+            <div class="mt-3 pt-2.5 border-t border-slate-800">
+              <div class="flex items-center justify-between text-[11px] font-mono mb-1">
+                <span class="text-slate-300 font-bold flex items-center gap-1">
+                  <i class="fa-solid fa-sliders text-cyan-400"></i>
+                  Batch Size:
+                </span>
+                <span id="batchSizeValDisplay" class="font-cyber font-bold text-cyan-300 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
+                  100 msgs
+                </span>
+              </div>
+              <input 
+                type="range" 
+                id="batchSizeSlider" 
+                min="1" 
+                max="200" 
+                value="100" 
+                class="w-full h-1.5 bg-slate-800 rounded-lg cursor-pointer"
+                oninput="onBatchSliderChange(this.value)"
+              />
+              <div class="flex justify-between text-[9px] font-mono text-slate-500 mt-0.5">
+                <span>1 (No batch - Bottleneck)</span>
+                <span>100</span>
+                <span>200 (Bulk)</span>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- ========================================================== -->
+          <!-- STAGE 5: TIMESCALEDB STORAGE & IOPS GAUGE (2 Cols)         -->
+          <!-- ========================================================== -->
+          <div id="pipeStageDb" class="md:col-span-2 bg-slate-900/90 border border-emerald-500/30 rounded-xl p-3 flex flex-col justify-between relative group hover:border-emerald-400 transition">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 font-bold border border-emerald-500/30">
+                  TẦNG 5: STORAGE
+                </span>
+                <i class="fa-solid fa-hard-drive text-emerald-400"></i>
+              </div>
+
+              <div class="font-bold text-xs text-white">TimescaleDB</div>
+              <p class="text-[11px] text-slate-400 font-mono mt-0.5">Hypertable &bull; 1-Day Chunks</p>
+
+              <!-- DB IOPS / CPU Load Gauge -->
+              <div id="dbLoadContainer" class="my-3 p-2 rounded-lg bg-slate-950 border border-slate-800 transition">
+                <div class="flex items-center justify-between text-[10px] font-mono mb-1">
+                  <span class="text-slate-400">DB IOPS / CPU:</span>
+                  <span id="dbLoadText" class="font-cyber font-bold text-emerald-400">8% (OPTIMAL)</span>
+                </div>
+                <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                  <div id="dbLoadBar" class="h-full bg-emerald-400 transition-all duration-300" style="width: 8%;"></div>
+                </div>
+                <div id="dbLoadSubtext" class="text-[9px] font-mono text-slate-500 mt-1">
+                  100 msgs / write transaction
+                </div>
+              </div>
+
+              <!-- Order Verifier Badge -->
+              <div id="orderStatusBox" class="p-1.5 rounded bg-emerald-950/40 border border-emerald-500/30 text-[10px] font-mono text-emerald-300 flex items-center gap-1.5">
+                <i class="fa-solid fa-circle-check text-emerald-400"></i>
+                <span id="orderStatusText">FIFO Order: Guaranteed</span>
+              </div>
+            </div>
+
+            <!-- Total DB Rows Preview -->
+            <div class="pt-2 border-t border-slate-800 text-[10px] font-mono text-slate-400 flex justify-between items-center">
+              <span>sensor_data:</span>
+              <strong id="stage5RowsPreview" class="text-white font-cyber">236,094</strong>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================= -->
+    <!-- 3. MAIN WORKSPACE: 2 COLUMNS (DEVICE GRID + LIVE CHART) -->
+    <!-- ======================================================= -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      
+      <!-- LEFT COLUMN: REDIS DEVICE SHADOW MATRIX (10 DEVICES) (5 Cols on LG) -->
+      <div class="lg:col-span-5 scada-glass rounded-xl p-4 border border-slate-800 flex flex-col">
+        
+        <!-- Header & Filter -->
+        <div class="flex items-center justify-between border-b border-slate-800/80 pb-3 mb-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-microchip text-cyan-400 text-sm"></i>
+              <h2 class="font-cyber text-sm tracking-wider text-slate-200">
+                DEVICE SHADOW MATRIX
+              </h2>
+            </div>
+            <p class="text-[11px] text-slate-400 font-mono mt-0.5">
+              Source: Redis <span class="text-cyan-400">shadow:*</span> &amp; <span class="text-emerald-400">heartbeat:*</span> (TTL 30s)
+            </p>
+          </div>
+          <div class="text-right">
+            <span class="text-xs font-mono font-bold text-cyan-400 bg-cyan-950/70 px-2 py-1 rounded border border-cyan-500/30">
+              10 NODES
+            </span>
+          </div>
+        </div>
+
+        <!-- Sensor Card Grid -->
+        <div id="deviceGridContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 overflow-y-auto max-h-[580px] pr-1">
+          <!-- Populated by JavaScript -->
+          <div class="col-span-2 py-12 text-center text-slate-500 font-mono text-xs">
+            <i class="fa-solid fa-spinner fa-spin text-lg text-cyan-400 mb-2"></i>
+            <p>Đang tải Device Shadow từ Redis...</p>
+          </div>
+        </div>
+
+        <!-- Footer status bar for Left Column -->
+        <div class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono text-slate-400">
+          <span class="flex items-center gap-1.5">
+            <i class="fa-solid fa-circle-info text-cyan-400"></i>
+            Click 1 thiết bị để vẽ biểu đồ lịch sử &amp; bật chế độ soi đường đi
+          </span>
+          <span id="lastDeviceSyncTime" class="text-slate-500">Chưa đồng bộ</span>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: REALTIME CHART.JS & TELEMETRY INSPECTOR (7 Cols on LG) -->
+      <div class="lg:col-span-7 scada-glass rounded-xl p-4 border border-slate-800 flex flex-col">
+        
+        <!-- Selected Device Header -->
+        <div class="flex flex-wrap items-center justify-between border-b border-slate-800/80 pb-3 mb-3 gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="selectedDeviceBadge" class="px-2 py-0.5 rounded font-cyber text-xs font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">
+                sensor-0001
+              </span>
+              <span id="selectedDeviceStatus" class="flex items-center gap-1 text-[11px] font-mono font-bold text-emerald-400 bg-emerald-950/60 border border-emerald-500/40 px-2 py-0.5 rounded-full">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+                ONLINE
+              </span>
+              <span id="selectedDeviceSite" class="text-xs font-mono text-slate-400 hidden sm:inline">
+                Site: <span class="text-slate-200">hanoi-01</span>
+              </span>
+            </div>
+            <div class="text-[11px] text-slate-400 font-mono mt-1 flex items-center gap-3">
+              <span>Seq: <strong id="selectedDeviceSeq" class="text-cyan-300">--</strong></span>
+              <span>Updated: <span id="selectedDeviceLastSeen" class="text-slate-300">--</span></span>
+            </div>
+          </div>
+
+          <!-- Chart Controls: Metric toggles & Limit -->
+          <div class="flex items-center gap-2">
+            <div class="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-0.5 text-xs font-mono">
+              <button id="btnViewBoth" class="px-2 py-1 rounded bg-cyan-950 text-cyan-300 font-bold border border-cyan-500/40 text-[11px]">
+                Both
+              </button>
+              <button id="btnViewTempOnly" class="px-2 py-1 rounded text-slate-400 hover:text-cyan-300 text-[11px]">
+                Temp
+              </button>
+              <button id="btnViewHumOnly" class="px-2 py-1 rounded text-slate-400 hover:text-cyan-300 text-[11px]">
+                Humidity
+              </button>
+            </div>
+            <span class="text-[10px] font-mono text-slate-500 bg-slate-900 px-2 py-1 rounded border border-slate-800">
+              Limit: 20 pts
+            </span>
+          </div>
+        </div>
+
+        <!-- Chart Canvas Container -->
+        <div class="relative flex-1 min-h-[340px] w-full">
+          <canvas id="realtimeTelemetryChart"></canvas>
+          <div id="chartLoadingOverlay" class="hidden absolute inset-0 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center font-mono text-xs text-cyan-400">
+            <i class="fa-solid fa-spinner fa-spin mr-2"></i> Đang tải dữ liệu TimescaleDB...
+          </div>
+        </div>
+
+        <!-- Telemetry Summary Cards Under Chart -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-3 pt-3 border-t border-slate-800/80">
+          <div class="bg-slate-900/80 border border-slate-800/90 rounded-lg p-2">
+            <div class="text-[10px] font-mono text-slate-400">CURRENT TEMP</div>
+            <div class="text-base font-cyber font-bold text-cyan-400" id="statCurTemp">-- °C</div>
+            <div class="text-[9px] font-mono text-slate-500">Gauge normal: 20-30°C</div>
+          </div>
+          <div class="bg-slate-900/80 border border-slate-800/90 rounded-lg p-2">
+            <div class="text-[10px] font-mono text-slate-400">CURRENT HUMIDITY</div>
+            <div class="text-base font-cyber font-bold text-purple-400" id="statCurHum">-- %</div>
+            <div class="text-[9px] font-mono text-slate-500">Gauge normal: 40-75%</div>
+          </div>
+          <div class="bg-slate-900/80 border border-slate-800/90 rounded-lg p-2">
+            <div class="text-[10px] font-mono text-slate-400">TEMP MIN / MAX</div>
+            <div class="text-xs font-mono font-bold text-slate-200 mt-1" id="statTempRange">-- / --</div>
+            <div class="text-[9px] font-mono text-slate-500">Over recent window</div>
+          </div>
+          <div class="bg-slate-900/80 border border-slate-800/90 rounded-lg p-2">
+            <div class="text-[10px] font-mono text-slate-400">HUM MIN / MAX</div>
+            <div class="text-xs font-mono font-bold text-slate-200 mt-1" id="statHumRange">-- / --</div>
+            <div class="text-[9px] font-mono text-slate-500">Over recent window</div>
+          </div>
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- 4. CHAOS ENGINEERING CONTROL DECK & LIVE EVENT TERMINAL LOG    -->
+    <!-- ============================================================== -->
+    <section class="scada-glass rounded-xl p-4 border border-slate-800">
+      
+      <!-- Section Header -->
+      <div class="flex flex-wrap items-center justify-between border-b border-slate-800/80 pb-3 mb-4 gap-2">
+        <div class="flex items-center space-x-2.5">
+          <div class="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
+            <i class="fa-solid fa-triangle-exclamation text-base"></i>
+          </div>
+          <div>
+            <h2 class="font-cyber text-sm tracking-wider text-slate-200">
+              CHAOS ENGINEERING &amp; FAULT INJECTION CONTROL DECK
+            </h2>
+            <p class="text-[11px] text-slate-400 font-mono">
+              Kịch bản bảo vệ đồ án: Kiểm chứng tính Bất Biến (Idempotency), Hàng Đợi Lỗi (DLQ) &amp; Khả Năng Chịu Lỗi (Fault-Tolerance)
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] font-mono text-slate-300">
+            <i class="fa-solid fa-lock text-emerald-400 mr-1"></i> Idempotent Safe
+          </span>
+        </div>
+      </div>
+
+      <!-- Action Buttons Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 mb-4">
+        
+        <!-- Button 1: Test Duplicate (Idempotency) -->
+        <button 
+          id="btnChaosDuplicate" 
+          class="group relative overflow-hidden bg-gradient-to-br from-amber-950/40 to-slate-900/90 border border-amber-500/40 hover:border-amber-400 p-4 rounded-xl text-left transition duration-200 hover:shadow-lg hover:shadow-amber-500/20 active:scale-[0.98]"
+        >
+          <div class="flex items-start justify-between">
+            <div class="w-10 h-10 rounded-lg bg-amber-500/20 border border-amber-500/50 flex items-center justify-center text-amber-400 text-lg mb-2 group-hover:scale-110 transition">
+              <i class="fa-solid fa-clone"></i>
+            </div>
+            <span class="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-950 text-amber-400 border border-amber-600/40">
+              POST /chaos/duplicate
+            </span>
+          </div>
+          <div class="font-cyber font-bold text-sm text-amber-300 mt-1">
+            BẮN 10 GÓI TIN TRÙNG LẶP
+          </div>
+          <div class="text-xs text-slate-300 font-medium mt-0.5">
+            Test Idempotency &amp; Redis Dedup
+          </div>
+          <p class="text-[11px] text-slate-400 font-mono mt-1.5 leading-relaxed">
+            Bắn 10 gói tin <code class="text-amber-300">seq=999999</code> cùng lúc. Redis <code class="text-amber-300">SET NX</code> chặn 9 gói, TimescaleDB chỉ lưu đúng 1 bản ghi!
+          </p>
+          <div class="mt-3 flex items-center gap-1.5 text-[11px] font-mono text-amber-400 group-hover:text-amber-300 font-bold">
+            <span>Kích hoạt ngay</span> &rarr;
+          </div>
+        </button>
+
+        <!-- Button 2: Test DLQ (Dead Letter Queue) -->
+        <button 
+          id="btnChaosDlq" 
+          class="group relative overflow-hidden bg-gradient-to-br from-rose-950/40 to-slate-900/90 border border-rose-500/40 hover:border-rose-400 p-4 rounded-xl text-left transition duration-200 hover:shadow-lg hover:shadow-rose-500/20 active:scale-[0.98]"
+        >
+          <div class="flex items-start justify-between">
+            <div class="w-10 h-10 rounded-lg bg-rose-500/20 border border-rose-500/50 flex items-center justify-center text-rose-400 text-lg mb-2 group-hover:scale-110 transition">
+              <i class="fa-solid fa-skull-crossbones"></i>
+            </div>
+            <span class="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-rose-950 text-rose-400 border border-rose-600/40">
+              POST /chaos/dlq
+            </span>
+          </div>
+          <div class="font-cyber font-bold text-sm text-rose-400 mt-1">
+            BẮN BẢN TIN RÁC (500°C)
+          </div>
+          <div class="text-xs text-slate-300 font-medium mt-0.5">
+            Test Dead Letter Queue (DLQ)
+          </div>
+          <p class="text-[11px] text-slate-400 font-mono mt-1.5 leading-relaxed">
+            Bắn payload lỗi <code class="text-rose-300">temp=500°C</code>. Worker phát hiện vượt ngưỡng <code class="text-rose-300">[-50, 100]</code>, cô lập an toàn sang Kafka topic <code class="text-rose-300">sensor-dlq</code>!
+          </p>
+          <div class="mt-3 flex items-center gap-1.5 text-[11px] font-mono text-rose-400 group-hover:text-rose-300 font-bold">
+            <span>Kích hoạt ngay</span> &rarr;
+          </div>
+        </button>
+
+        <!-- Button 3: Cluster Failover & Scale Modal -->
+        <button 
+          id="btnOpenGuideModal" 
+          class="group relative overflow-hidden bg-gradient-to-br from-purple-950/40 to-slate-900/90 border border-purple-500/40 hover:border-purple-400 p-4 rounded-xl text-left transition duration-200 hover:shadow-lg hover:shadow-purple-500/20 active:scale-[0.98]"
+        >
+          <div class="flex items-start justify-between">
+            <div class="w-10 h-10 rounded-lg bg-purple-500/20 border border-purple-500/50 flex items-center justify-center text-purple-300 text-lg mb-2 group-hover:scale-110 transition">
+              <i class="fa-solid fa-terminal"></i>
+            </div>
+            <span class="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-600/40">
+              DOCKER CHEATSHEET
+            </span>
+          </div>
+          <div class="font-cyber font-bold text-sm text-purple-300 mt-1">
+            DEMO SẬP NODE &amp; SCALE-OUT
+          </div>
+          <div class="text-xs text-slate-300 font-medium mt-0.5">
+            Bộ Lệnh Thao Tác Trực Tiếp Khi Bảo Vệ
+          </div>
+          <p class="text-[11px] text-slate-400 font-mono mt-1.5 leading-relaxed">
+            Mở bộ cẩm nang lệnh Docker: Giết EMQX node, tắt DB Writer kiểm tra Kafka đệm tin, và scale nóng 4 Worker giải cứu tải!
+          </p>
+          <div class="mt-3 flex items-center gap-1.5 text-[11px] font-mono text-purple-300 group-hover:text-purple-200 font-bold">
+            <span>Xem lệnh và Copy nhanh</span> &rarr;
+          </div>
+        </button>
+
+      </div>
+
+      <!-- LIVE SYSTEM EVENT LOG (MINI SCADA TERMINAL) -->
+      <div class="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden flex flex-col">
+        
+        <!-- Terminal Title Bar -->
+        <div class="bg-slate-900/90 px-3 py-2 border-b border-slate-800 flex items-center justify-between text-xs font-mono">
+          <div class="flex items-center space-x-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
+            <span class="font-bold text-slate-300 ml-1.5 flex items-center gap-1.5">
+              <i class="fa-solid fa-terminal text-cyan-400 text-xs"></i>
+              LIVE SCADA &amp; DISTRIBUTED PIPELINE EVENT LOG
+            </span>
+          </div>
+
+          <div class="flex items-center space-x-2">
+            <button id="btnClearLog" class="text-[10px] text-slate-400 hover:text-slate-200 px-2 py-0.5 rounded bg-slate-800 border border-slate-700">
+              <i class="fa-solid fa-trash-can mr-1"></i> Xóa Log
+            </button>
+            <label class="flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer select-none">
+              <input type="checkbox" id="autoScrollToggle" checked class="rounded bg-slate-800 border-slate-700 text-cyan-500 focus:ring-0">
+              Auto-Scroll
+            </label>
+          </div>
+        </div>
+
+        <!-- Terminal Log Content Area -->
+        <div 
+          id="terminalLogBox" 
+          class="scanlines font-mono text-[11px] leading-relaxed p-3.5 h-48 overflow-y-auto space-y-1.5 text-slate-300 bg-slate-950/95"
+        >
+          <!-- Log lines will be appended dynamically here -->
+        </div>
+
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 1: DEAD LETTER QUEUE (DLQ) INSPECTOR & REPLAY ENGINE     -->
+  <!-- ============================================================== -->
+  <div id="dlqModal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md hidden flex items-center justify-center p-4">
+    <div class="scada-glass bg-slate-900 border border-rose-500/50 rounded-2xl max-w-4xl w-full p-6 shadow-2xl relative max-h-[90vh] flex flex-col">
+      
+      <!-- Close Button -->
+      <button onclick="closeDlqModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-lg p-2 rounded-lg hover:bg-slate-800 transition">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+
+      <!-- Modal Header -->
+      <div class="flex items-center gap-3 border-b border-slate-800 pb-4 mb-4">
+        <div class="w-12 h-12 rounded-xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-rose-400 text-xl">
+          <i class="fa-solid fa-skull-crossbones"></i>
+        </div>
+        <div>
+          <h3 class="font-cyber text-base font-bold text-rose-300 flex items-center gap-2">
+            <span>KAFKA DEAD LETTER QUEUE (topic: sensor-dlq)</span>
+            <span id="dlqModalCountBadge" class="text-xs font-mono px-2 py-0.5 rounded bg-rose-950 text-rose-200 border border-rose-500/40">
+              0 bản tin
+            </span>
+          </h3>
+          <p class="text-xs text-slate-400 font-mono">
+            Khu vực cô lập các bản tin độc / vượt ngưỡng an toàn [-50°C, 100°C]. Cho phép hiệu chỉnh và Replay lại luồng chính!
+          </p>
+        </div>
+      </div>
+
+      <!-- DLQ Items Table Container -->
+      <div class="flex-1 overflow-y-auto pr-1">
+        <table class="w-full text-left font-mono text-xs">
+          <thead class="bg-slate-950 text-slate-400 sticky top-0 border-b border-slate-800">
+            <tr>
+              <th class="p-2.5">THỜI GIAN</th>
+              <th class="p-2.5">DEVICE ID</th>
+              <th class="p-2.5">PAYLOAD LỖI</th>
+              <th class="p-2.5">NGUYÊN NHÂN TỪ CHỐI</th>
+              <th class="p-2.5 text-right">THAO TÁC</th>
+            </tr>
+          </thead>
+          <tbody id="dlqTableBody" class="divide-y divide-slate-800/80">
+            <!-- Dynamic rows -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Footer Actions -->
+      <div class="mt-4 pt-3 border-t border-slate-800 flex justify-between items-center text-xs font-mono">
+        <span class="text-slate-400">
+          Replay: Bản tin được sửa sẽ được bơm ngược vào <code class="text-purple-300">sensor-raw</code> để ghi vào DB.
+        </span>
+        <button onclick="closeDlqModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-bold transition">
+          Đóng cửa sổ
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 2: LIVE REDIS MEMORY & TTL COUNTDOWN INSPECTOR           -->
+  <!-- ============================================================== -->
+  <div id="redisModal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md hidden flex items-center justify-center p-4">
+    <div class="scada-glass bg-slate-900 border border-amber-500/50 rounded-2xl max-w-4xl w-full p-6 shadow-2xl relative max-h-[90vh] flex flex-col">
+      
+      <!-- Close Button -->
+      <button onclick="closeRedisInspectorModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-lg p-2 rounded-lg hover:bg-slate-800 transition">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+
+      <!-- Modal Header -->
+      <div class="flex items-center gap-3 border-b border-slate-800 pb-4 mb-4">
+        <div class="w-12 h-12 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300 text-xl">
+          <i class="fa-solid fa-memory"></i>
+        </div>
+        <div>
+          <h3 class="font-cyber text-base font-bold text-amber-300 flex items-center gap-2">
+            <span>LIVE REDIS STATE &amp; COUNTDOWN TTL INSPECTOR</span>
+            <span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/40">
+              CONNECTED :6379
+            </span>
+          </h3>
+          <p class="text-xs text-slate-400 font-mono">
+            Theo dõi từng giây hạn sống TTL của Heartbeat Keys (30s) và Idempotency Dedup Locks (300s).
+          </p>
+        </div>
+      </div>
+
+      <!-- Redis Keys Groups -->
+      <div class="flex-1 overflow-y-auto space-y-4 pr-1 font-mono text-xs">
+        
+        <!-- Group 1: Heartbeat Keys (TTL 30s) -->
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-emerald-400 font-bold flex items-center gap-1.5">
+              <i class="fa-solid fa-heart-pulse"></i>
+              Nhóm 1: Heartbeat Keys (TTL 30s) — Phát hiện sập nguồn tức thì
+            </span>
+            <span class="text-[11px] text-slate-400">10 Keys Active</span>
+          </div>
+          
+          <div id="redisHeartbeatList" class="space-y-2 mt-2">
+            <!-- Dynamic heartbeat progress rows -->
+          </div>
+        </div>
+
+        <!-- Group 2: Idempotency Dedup Keys (TTL 300s) -->
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-amber-400 font-bold flex items-center gap-1.5">
+              <i class="fa-solid fa-shield-halved"></i>
+              Nhóm 2: Idempotency Dedup Keys (SET NX EX 300) — Chống trùng lặp
+            </span>
+            <span id="dedupKeysCountBadge" class="text-[11px] text-slate-400">1 Key Locked</span>
+          </div>
+
+          <div id="redisDedupList" class="space-y-2 mt-2">
+            <!-- Dynamic dedup rows -->
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Footer Actions -->
+      <div class="mt-4 pt-3 border-t border-slate-800 flex justify-end">
+        <button onclick="closeRedisInspectorModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-bold transition text-xs font-mono">
+          Đóng cửa sổ
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 3: DOCKER COMMANDS CHEATSHEET FOR LIVE DEFENSE           -->
+  <!-- ============================================================== -->
+  <div id="guideModal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md hidden flex items-center justify-center p-4">
+    <div class="scada-glass bg-slate-900 border border-cyan-500/40 rounded-2xl max-w-3xl w-full p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+      
+      <!-- Close Button -->
+      <button id="btnCloseModal" class="absolute top-4 right-4 text-slate-400 hover:text-white text-lg p-2 rounded-lg hover:bg-slate-800 transition">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+
+      <!-- Modal Header -->
+      <div class="flex items-center gap-3 border-b border-slate-800 pb-4 mb-4">
+        <div class="w-12 h-12 rounded-xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-purple-300 text-xl">
+          <i class="fa-solid fa-cubes"></i>
+        </div>
+        <div>
+          <h3 class="font-cyber text-base font-bold text-purple-300">
+            HƯỚNG DẪN DEMO SẬP NODE &amp; SCALE-OUT BẢO VỆ ĐỒ ÁN
+          </h3>
+          <p class="text-xs text-slate-400 font-mono">
+            Bấm "Copy" dán trực tiếp vào Terminal / Git Bash để trình diễn với Hội đồng
+          </p>
+        </div>
+      </div>
+
+      <!-- Commands List -->
+      <div class="space-y-4 font-mono text-xs">
+        
+        <!-- Command 1: Kill EMQX -->
+        <div class="bg-slate-950 border border-slate-800 rounded-lg p-3.5 hover:border-slate-700 transition">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-amber-400 font-bold flex items-center gap-1.5">
+              <i class="fa-solid fa-skull"></i>
+              1. Giả lập sập 1 Broker EMQX (Node 2)
+            </span>
+            <button onclick="copyToClipboard('docker stop emqx-2', this)" class="bg-slate-800 hover:bg-cyan-600 hover:text-slate-950 text-slate-200 px-2.5 py-1 rounded text-[11px] transition flex items-center gap-1">
+              <i class="fa-regular fa-copy"></i> <span>Copy lệnh</span>
+            </button>
+          </div>
+          <p class="text-slate-400 text-[11px] mb-2">
+            Mô tả: HAProxy sẽ tự động phát hiện node chết qua Health Check và chuyển hướng 100% kết nối sang <code>emqx-1</code> và <code>emqx-3</code> mà không mất kết nối.
+          </p>
+          <div class="bg-slate-900 text-cyan-300 p-2 rounded border border-slate-800 select-all font-mono">
+            docker stop emqx-2
+          </div>
+        </div>
+
+        <!-- Command 2: Check EMQX Cluster Status -->
+        <div class="bg-slate-950 border border-slate-800 rounded-lg p-3.5 hover:border-slate-700 transition">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-cyan-400 font-bold flex items-center gap-1.5">
+              <i class="fa-solid fa-circle-nodes"></i>
+              2. Kiểm tra trạng thái Cụm EMQX (Mnesia Consensus)
+            </span>
+            <button onclick="copyToClipboard('MSYS_NO_PATHCONV=1 docker exec -it emqx-1 /opt/emqx/bin/emqx ctl cluster status', this)" class="bg-slate-800 hover:bg-cyan-600 hover:text-slate-950 text-slate-200 px-2.5 py-1 rounded text-[11px] transition flex items-center gap-1">
+              <i class="fa-regular fa-copy"></i> <span>Copy lệnh</span>
+            </button>
+          </div>
+          <p class="text-slate-400 text-[11px] mb-2">
+            Mô tả: Xem danh sách Running nodes (thấy node 2 biến mất khỏi danh sách sống) nhưng hệ thống vẫn duy trì Quorum.
+          </p>
+          <div class="bg-slate-900 text-cyan-300 p-2 rounded border border-slate-800 select-all font-mono">
+            MSYS_NO_PATHCONV=1 docker exec -it emqx-1 /opt/emqx/bin/emqx ctl cluster status
+          </div>
+        </div>
+
+        <!-- Command 3: Stop all DB Writers -->
+        <div class="bg-slate-950 border border-slate-800 rounded-lg p-3.5 hover:border-slate-700 transition">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-rose-400 font-bold flex items-center gap-1.5">
+              <i class="fa-solid fa-pause"></i>
+              3. Giả lập sập toàn bộ DB Writer (Test Kafka Buffer)
+            </span>
+            <button onclick="copyToClipboard('docker compose stop writer', this)" class="bg-slate-800 hover:bg-cyan-600 hover:text-slate-950 text-slate-200 px-2.5 py-1 rounded text-[11px] transition flex items-center gap-1">
+              <i class="fa-regular fa-copy"></i> <span>Copy lệnh</span>
+            </button>
+          </div>
+          <p class="text-slate-400 text-[11px] mb-2">
+            Mô tả: Số bản ghi trong TimescaleDB sẽ tạm dừng tăng. Toàn bộ tin gửi từ cảm biến sẽ tích luỹ an toàn trong Kafka topic <code>sensor-raw</code> mà KHÔNG hề bị mất dữ liệu.
+          </p>
+          <div class="bg-slate-900 text-cyan-300 p-2 rounded border border-slate-800 select-all font-mono">
+            docker compose stop writer
+          </div>
+        </div>
+
+        <!-- Command 4: Scale Out 4 Writers -->
+        <div class="bg-slate-950 border border-slate-800 rounded-lg p-3.5 hover:border-slate-700 transition">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-emerald-400 font-bold flex items-center gap-1.5">
+              <i class="fa-solid fa-arrows-split-up-and-left"></i>
+              4. Scale nóng 4 DB Writer để giải cứu lượng tin tồn
+            </span>
+            <button onclick="copyToClipboard('docker compose up -d --scale writer=4', this)" class="bg-slate-800 hover:bg-cyan-600 hover:text-slate-950 text-slate-200 px-2.5 py-1 rounded text-[11px] transition flex items-center gap-1">
+              <i class="fa-regular fa-copy"></i> <span>Copy lệnh</span>
+            </button>
+          </div>
+          <p class="text-slate-400 text-[11px] mb-2">
+            Mô tả: Kafka Consumer Group tự động rebalance 6 partitions chia đều cho 4 container writer, kéo dữ liệu xả ồ ạt vào TimescaleDB trong vài giây!
+          </p>
+          <div class="bg-slate-900 text-cyan-300 p-2 rounded border border-slate-800 select-all font-mono">
+            docker compose up -d --scale writer=4
+          </div>
+        </div>
+
+        <!-- Command 5: Recover EMQX Node 2 -->
+        <div class="bg-slate-950 border border-slate-800 rounded-lg p-3.5 hover:border-slate-700 transition">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-blue-400 font-bold flex items-center gap-1.5">
+              <i class="fa-solid fa-power-off"></i>
+              5. Hồi sinh EMQX Node 2 tái gia nhập cụm
+            </span>
+            <button onclick="copyToClipboard('docker start emqx-2', this)" class="bg-slate-800 hover:bg-cyan-600 hover:text-slate-950 text-slate-200 px-2.5 py-1 rounded text-[11px] transition flex items-center gap-1">
+              <i class="fa-regular fa-copy"></i> <span>Copy lệnh</span>
+            </button>
+          </div>
+          <div class="bg-slate-900 text-cyan-300 p-2 rounded border border-slate-800 select-all font-mono">
+            docker start emqx-2
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Footer Note -->
+      <div class="mt-4 pt-3 border-t border-slate-800 flex justify-end">
+        <button id="btnDoneModal" class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white font-mono font-bold rounded-lg text-xs transition">
+          Đã Hiểu &amp; Đóng
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- TOAST NOTIFICATIONS CONTAINER                                  -->
+  <!-- ============================================================== -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col space-y-2 pointer-events-none max-w-md w-full"></div>
+
+  <!-- ============================================================== -->
+  <!-- JAVASCRIPT APPLICATION CORE (VANILLA JS, NO BUILD STEP)        -->
+  <!-- ============================================================== -->
+  <script>
+    /**
+     * DEEP DISTRIBUTED SYSTEMS X-RAY SIMULATOR & SCADA OBSERVABILITY
+     */
+    
+    // Core State Management
+    const state = {
+      apiUrl: localStorage.getItem('iot_api_url') || 'http://localhost:8000',
+      isMockMode: false,
+      audioEnabled: true,
+      autoScrollLogs: true,
+      pollIntervalMs: 2000,
+      pollTimer: null,
+      selectedDeviceId: 'sensor-0001',
+      metricFilter: 'both', // 'both' | 'temp' | 'hum'
+      
+      // X-Ray Pipeline Simulator State
+      tracerDevice: 'sensor-0001', // 'all' or device_id
+      partitionStrategy: 'key',    // 'key' | 'roundrobin'
+      workersCount: 2,             // 1 to 4
+      writersCount: 2,             // 1 to 4
+      writerNodes: [
+        { id: 1, alive: true, color: '#00f2fe' },
+        { id: 2, alive: true, color: '#a855f7' },
+        { id: 3, alive: false, color: '#f59e0b' },
+        { id: 4, alive: false, color: '#10b981' }
+      ],
+      batchSize: 100,              // 1 to 200
+      isRebalancing: false,
+      rebalanceTimer: null,
+      
+      // Partitions Data
+      partitions: Array.from({ length: 6 }, (_, i) => ({
+        id: i,
+        offset: 39400 + i * 8,
+        lagPercent: 10 + (i % 3) * 3,
+        assignedWriterId: null
+      })),
+
+      // DLQ Trapped Messages
+      dlqMessages: [
+        {
+          id: 1,
+          time: new Date(Date.now() - 45000).toLocaleTimeString(),
+          deviceId: 'sensor-0001',
+          temperature: 500.0,
+          humidity: 65.0,
+          seq: 888888,
+          reason: 'Validation failed: Temp 500.0°C exceeds maximum threshold (100.0°C)'
+        }
+      ],
+
+      // Redis Live Keys & TTLs
+      redisHeartbeats: Array.from({ length: 10 }, (_, i) => {
+        const id = `sensor-${String(i + 1).padStart(4, '0')}`;
+        return {
+          deviceId: id,
+          key: `heartbeat:${id}`,
+          ttl: 30,
+          isOnline: true
+        };
+      }),
+      redisDedupKeys: [
+        { key: 'dedup:sensor-0001:999999', ttl: 298, locked: true, blockedCount: 9 }
+      ],
+
+      // Metrics
+      lastTotalRecords: 0,
+      recordsGrowthRate: 0,
+      devices: [],
+      chartInstance: null,
+
+      // Simulated Data
+      mockState: {
+        totalRecords: 236094,
+        devices: Array.from({ length: 10 }, (_, i) => {
+          const id = `sensor-${String(i + 1).padStart(4, '0')}`;
+          return {
+            device_id: id,
+            site: 'hanoi-01',
+            ts: Date.now() - Math.floor(Math.random() * 5000),
+            seq: 8076 + Math.floor(Math.random() * 20),
+            temperature: +(24 + Math.random() * 4).toFixed(2),
+            humidity: +(60 + Math.random() * 10).toFixed(2),
+            last_seen: Math.floor(Date.now() / 1000),
+            status: 'ONLINE'
+          };
+        }),
+        historyMap: {}
+      }
+    };
+
+    // Synthesize Audio Effects using Web Audio API
+    const audioContext = window.AudioContext || window.webkitAudioContext ? new (window.AudioContext || window.webkitAudioContext)() : null;
+    function playSfx(type) {
+      if (!state.audioEnabled || !audioContext) return;
+      try {
+        if (audioContext.state === 'suspended') audioContext.resume();
+        const osc = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        osc.connect(gain);
+        gain.connect(audioContext.destination);
+        const now = audioContext.currentTime;
+
+        if (type === 'click') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(800, now);
+          osc.frequency.exponentialRampToValueAtTime(400, now + 0.05);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.linearRampToValueAtTime(0.001, now + 0.05);
+          osc.start(now);
+          osc.stop(now + 0.05);
+        } else if (type === 'duplicate') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.setValueAtTime(680, now + 0.08);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.linearRampToValueAtTime(0.001, now + 0.25);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        } else if (type === 'dlq' || type === 'alarm') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(320, now);
+          osc.frequency.exponentialRampToValueAtTime(160, now + 0.3);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.linearRampToValueAtTime(0.001, now + 0.35);
+          osc.start(now);
+          osc.stop(now + 0.35);
+        } else if (type === 'rebalance') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(300, now);
+          osc.frequency.exponentialRampToValueAtTime(900, now + 0.25);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.linearRampToValueAtTime(0.001, now + 0.28);
+          osc.start(now);
+          osc.stop(now + 0.28);
+        } else if (type === 'success') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(440, now);
+          osc.frequency.exponentialRampToValueAtTime(880, now + 0.15);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.linearRampToValueAtTime(0.001, now + 0.18);
+          osc.start(now);
+          osc.stop(now + 0.18);
+        }
+      } catch (e) {
+        console.warn('Audio SFX error:', e);
+      }
+    }
+
+    // Terminal Logging Helper
+    function appendTerminalLog(source, message, type = 'info') {
+      const box = document.getElementById('terminalLogBox');
+      if (!box) return;
+
+      const now = new Date();
+      const timeStr = now.toTimeString().split(' ')[0] + '.' + String(now.getMilliseconds()).padStart(3, '0');
+
+      let colorClass = 'text-cyan-400';
+      let tagBg = 'bg-cyan-950/80 text-cyan-300 border-cyan-800';
+
+      if (type === 'warn' || source.includes('DEDUP') || source.includes('CHAOS-DUP') || source.includes('REBALANCE')) {
+        colorClass = 'text-amber-400';
+        tagBg = 'bg-amber-950/80 text-amber-300 border-amber-800';
+      } else if (type === 'error' || source.includes('DLQ') || source.includes('OVERLOAD') || source.includes('OFFLINE') || source.includes('OUT-OF-ORDER')) {
+        colorClass = 'text-rose-400';
+        tagBg = 'bg-rose-950/80 text-rose-300 border-rose-800';
+      } else if (type === 'success' || source.includes('TIMESCALEDB') || source.includes('REPLAY')) {
+        colorClass = 'text-emerald-400';
+        tagBg = 'bg-emerald-950/80 text-emerald-300 border-emerald-800';
+      } else if (source.includes('KAFKA')) {
+        colorClass = 'text-purple-300';
+        tagBg = 'bg-purple-950/80 text-purple-200 border-purple-800';
+      }
+
+      const logRow = document.createElement('div');
+      logRow.className = 'flex items-start gap-2 py-0.5 hover:bg-slate-900/50 rounded px-1 transition';
+      logRow.innerHTML = `
+        <span class="text-slate-500 select-none text-[10px] shrink-0 font-mono">${timeStr}</span>
+        <span class="text-[9px] font-bold px-1.5 py-0.2 rounded border uppercase shrink-0 font-mono ${tagBg}">[${source}]</span>
+        <span class="${colorClass} flex-1 break-all font-mono">${message}</span>
+      `;
+
+      box.appendChild(logRow);
+      while (box.children.length > 150) box.removeChild(box.firstChild);
+      if (state.autoScrollLogs) box.scrollTop = box.scrollHeight;
+    }
+
+    // Toast Notifications
+    function showToast(title, message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto p-4 rounded-xl border shadow-xl backdrop-blur-md transition-all duration-300 transform translate-y-2 opacity-0 flex items-start gap-3 ${
+        type === 'error'
+          ? 'bg-rose-950/90 border-rose-500/50 text-rose-200 glow-crimson'
+          : type === 'warn'
+          ? 'bg-amber-950/90 border-amber-500/50 text-amber-200 glow-amber'
+          : 'bg-slate-900/90 border-cyan-500/50 text-cyan-200 glow-cyan'
+      }`;
+
+      let icon = 'fa-circle-info text-cyan-400';
+      if (type === 'error') icon = 'fa-triangle-exclamation text-rose-400';
+      if (type === 'warn') icon = 'fa-arrows-rotate text-amber-400';
+
+      toast.innerHTML = `
+        <i class="fa-solid ${icon} text-lg mt-0.5"></i>
+        <div class="flex-1 font-mono text-xs">
+          <div class="font-bold font-cyber text-sm tracking-wide text-white mb-0.5">${title}</div>
+          <p class="leading-relaxed opacity-90">${message}</p>
+        </div>
+        <button class="text-slate-400 hover:text-white transition text-xs p-1" onclick="this.parentElement.remove()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      `;
+
+      container.appendChild(toast);
+      requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-x-4');
+        setTimeout(() => toast.remove(), 350);
+      }, 5000);
+    }
+
+    // Number Counter Animation Helper
+    function animateCounter(elementId, targetValue) {
+      const el = document.getElementById(elementId);
+      if (!el) return;
+      const current = parseInt(el.innerText.replace(/,/g, '')) || 0;
+      if (current === targetValue) return;
+
+      const duration = 600;
+      const startTime = performance.now();
+      function update(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const easeProgress = 1 - Math.pow(1 - progress, 3);
+        const val = Math.round(current + (targetValue - current) * easeProgress);
+        el.innerText = Number(val).toLocaleString();
+        if (progress < 1) requestAnimationFrame(update);
+        else el.innerText = Number(targetValue).toLocaleString();
+      }
+      requestAnimationFrame(update);
+    }
+
+    // Copy to clipboard helper
+    window.copyToClipboard = function(text, btnElement) {
+      navigator.clipboard.writeText(text).then(() => {
+        playSfx('click');
+        const originalHtml = btnElement.innerHTML;
+        btnElement.innerHTML = `<i class="fa-solid fa-check text-emerald-400"></i> <span class="text-emerald-400 font-bold">Đã Copy!</span>`;
+        setTimeout(() => { btnElement.innerHTML = originalHtml; }, 2000);
+      });
+    };
+
+    // ==============================================================
+    // 1. KAFKA PARTITION & CONSUMER GROUP REBALANCING ENGINE
+    // ==============================================================
+
+    // Calculate Partition Assignment to Active Writers
+    function calculatePartitionAssignment() {
+      const aliveWriters = state.writerNodes.filter(w => w.alive);
+      const aliveCount = aliveWriters.length;
+
+      if (aliveCount === 0) {
+        state.partitions.forEach(p => p.assignedWriterId = null);
+        return;
+      }
+
+      // Distribute 6 partitions among alive writers
+      state.partitions.forEach((p, idx) => {
+        const targetWriter = aliveWriters[idx % aliveCount];
+        p.assignedWriterId = targetWriter.id;
+      });
+    }
+
+    // Trigger Rebalance Event with Visual Banner & Sound
+    function triggerConsumerGroupRebalance(reason) {
+      playSfx('rebalance');
+      state.isRebalancing = true;
+
+      const banner = document.getElementById('rebalanceAlertBanner');
+      if (banner) {
+        banner.classList.remove('hidden');
+        banner.innerHTML = `
+          <span class="flex items-center gap-2">
+            <i class="fa-solid fa-arrows-spin fa-spin text-base"></i>
+            <span>⚡ CONSUMER GROUP REBALANCING: [${reason}] Phân bổ lại 6 Partitions cho ${state.writerNodes.filter(w => w.alive).length} Writers...</span>
+          </span>
+          <span class="text-[10px] bg-amber-950 px-2 py-0.5 rounded border border-amber-500/40">EAGER REBALANCE</span>
+        `;
+      }
+
+      appendTerminalLog('KAFKA-REBALANCE', `Consumer Group rebalance triggered: ${reason}. Partitions revoking and reassigning...`, 'warn');
+
+      clearTimeout(state.rebalanceTimer);
+      state.rebalanceTimer = setTimeout(() => {
+        state.isRebalancing = false;
+        if (banner) banner.classList.add('hidden');
+        appendTerminalLog('KAFKA-REBALANCE', `Consumer Group stabilized: 6 Partitions successfully mapped to active writers.`, 'success');
+        updateSvgWires();
+      }, 1500);
+
+      calculatePartitionAssignment();
+      renderWritersCards();
+      updateSvgWires();
+    }
+
+    // Scale Writers Count Up or Down
+    window.scaleWriters = function(delta) {
+      playSfx('click');
+      let aliveCount = state.writerNodes.filter(w => w.alive).length;
+      let newCount = aliveCount + delta;
+      if (newCount < 1) newCount = 1;
+      if (newCount > 4) newCount = 4;
+      if (newCount === aliveCount) return;
+
+      // Update alive states
+      state.writerNodes.forEach((w, idx) => {
+        w.alive = idx < newCount;
+      });
+      state.writersCount = newCount;
+      document.getElementById('activeWritersLabel').innerText = newCount;
+      document.getElementById('kpiWritersCountTag').innerText = `${newCount} Writers Active`;
+
+      triggerConsumerGroupRebalance(`Scale ${delta > 0 ? 'Out +' : 'In -'}${Math.abs(delta)} Node (Tổng: ${newCount} Writers)`);
+    };
+
+    // Toggle specific writer alive state
+    window.toggleWriterNode = function(writerId) {
+      playSfx('click');
+      const node = state.writerNodes.find(w => w.id === writerId);
+      if (!node) return;
+
+      // Prevent killing the last alive node
+      const aliveCount = state.writerNodes.filter(w => w.alive).length;
+      if (node.alive && aliveCount <= 1) {
+        showToast('Không Thể Tắt Hết', 'Phải có ít nhất 1 DB Writer để duy trì Consumer Group!', 'warn');
+        return;
+      }
+
+      node.alive = !node.alive;
+      const newAliveCount = state.writerNodes.filter(w => w.alive).length;
+      document.getElementById('activeWritersLabel').innerText = newAliveCount;
+      document.getElementById('kpiWritersCountTag').innerText = `${newAliveCount} Writers Active`;
+
+      triggerConsumerGroupRebalance(node.alive ? `Hồi sinh writer-${writerId}` : `Sập node writer-${writerId}`);
+    };
+
+    // Render Writer Cards in Stage 4
+    function renderWritersCards() {
+      const container = document.getElementById('writersCardsContainer');
+      if (!container) return;
+
+      container.innerHTML = state.writerNodes.map(w => {
+        // Find assigned partitions
+        const assigned = state.partitions.filter(p => p.assignedWriterId === w.id).map(p => `P${p.id}`);
+        const assignedStr = assigned.length > 0 ? assigned.join(', ') : 'None';
+
+        return `
+          <div 
+            id="writerCardNode${w.id}" 
+            class="p-2 rounded-lg border text-xs font-mono transition flex items-center justify-between ${
+              w.alive 
+                ? 'bg-slate-950/80 border-slate-700/80' 
+                : 'bg-rose-950/20 border-rose-900/40 opacity-50'
+            }"
+          >
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full ${w.alive ? 'bg-emerald-400 animate-pulse' : 'bg-rose-600'}"></span>
+              <div>
+                <div class="font-cyber font-bold text-slate-200 flex items-center gap-1.5">
+                  <span style="color: ${w.color};">writer-${w.id}</span>
+                  <span class="text-[9px] px-1 py-0.2 rounded ${w.alive ? 'bg-emerald-950 text-emerald-400' : 'bg-rose-950 text-rose-400'} font-bold">
+                    ${w.alive ? 'ONLINE' : 'DEAD'}
+                  </span>
+                </div>
+                <div class="text-[9px] text-slate-400">Partitions: <strong class="text-cyan-300">${assignedStr}</strong></div>
+              </div>
+            </div>
+
+            <!-- Toggle Kill Button -->
+            <button 
+              onclick="toggleWriterNode(${w.id})" 
+              class="px-2 py-1 rounded text-[10px] font-bold border ${
+                w.alive 
+                  ? 'bg-rose-950/60 hover:bg-rose-900 text-rose-300 border-rose-700/50' 
+                  : 'bg-emerald-950/60 hover:bg-emerald-900 text-emerald-300 border-emerald-700/50'
+              } transition"
+              title="${w.alive ? 'Giết node này để test rebalance' : 'Bật lại node'}"
+            >
+              <i class="fa-solid fa-power-off mr-0.5"></i>
+              ${w.alive ? 'Kill' : 'Revive'}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Scale Workers Count
+    window.scaleWorkers = function(delta) {
+      playSfx('click');
+      let count = state.workersCount + delta;
+      if (count < 1) count = 1;
+      if (count > 4) count = 4;
+      state.workersCount = count;
+      document.getElementById('workersCountBadge').innerText = count;
+      showToast('Scale Ingestion Workers', `Đã điều chỉnh thành ${count} Workers chia sẻ tải MQTT Shared Subscription.`, 'info');
+      appendTerminalLog('WORKER-SCALE', `Ingestion Workers pool adjusted to ${count} instances ($share/workers/...).`, 'info');
+    };
+
+    // Render Dynamic SVG Wires connecting Partitions P0..P5 to Writers
+    function updateSvgWires() {
+      const svg = document.getElementById('pipelineSvgCanvas');
+      const wrapper = document.getElementById('pipelineCanvasWrapper');
+      if (!svg || !wrapper) return;
+
+      const wrapperRect = wrapper.getBoundingClientRect();
+      svg.setAttribute('viewBox', `0 0 ${wrapperRect.width} ${wrapperRect.height}`);
+      svg.innerHTML = ''; // Clear previous paths
+
+      // Draw wire for each partition
+      state.partitions.forEach(p => {
+        const pElem = document.getElementById(`partRow${p.id}`);
+        if (!pElem) return;
+        const pRect = pElem.getBoundingClientRect();
+
+        // Start point: right center of partition row
+        const startX = pRect.right - wrapperRect.left;
+        const startY = pRect.top + pRect.height / 2 - wrapperRect.top;
+
+        if (p.assignedWriterId != null) {
+          const wElem = document.getElementById(`writerCardNode${p.assignedWriterId}`);
+          if (wElem) {
+            const wRect = wElem.getBoundingClientRect();
+            // End point: left center of writer card
+            const endX = wRect.left - wrapperRect.left;
+            const endY = wRect.top + wRect.height / 2 - wrapperRect.top;
+
+            // Bezier control points for smooth S-curve
+            const dx = endX - startX;
+            const cx1 = startX + dx * 0.5;
+            const cy1 = startY;
+            const cx2 = startX + dx * 0.5;
+            const cy2 = endY;
+
+            const pathD = `M ${startX} ${startY} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${endX} ${endY}`;
+            const writerObj = state.writerNodes.find(w => w.id === p.assignedWriterId);
+            const wireColor = writerObj ? writerObj.color : '#38bdf8';
+
+            // Check if this path should be highlighted by Packet Tracer
+            const isTraced = state.tracerDevice === 'sensor-0001' && p.id === 2 && state.partitionStrategy === 'key';
+            const isDimmed = state.tracerDevice === 'sensor-0001' && p.id !== 2 && state.partitionStrategy === 'key';
+
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.setAttribute('d', pathD);
+            path.setAttribute('class', `kafka-wire ${isTraced ? 'wire-highlight' : isDimmed ? 'wire-dimmed' : 'wire-active'}`);
+            path.setAttribute('stroke', isTraced ? '#00f2fe' : wireColor);
+            path.setAttribute('stroke-width', isTraced ? '4' : '2.2');
+            svg.appendChild(path);
+          }
+        }
+      });
+    }
+
+    // ==============================================================
+    // 2. PACKET TRACER & PARTITION HASHING SIMULATOR
+    // ==============================================================
+    function updateTracerUI() {
+      const isSingleTrace = state.tracerDevice === 'sensor-0001';
+      const isKeyStrategy = state.partitionStrategy === 'key';
+
+      // 1. Update Strategy Buttons
+      const btnKey = document.getElementById('btnStrategyKey');
+      const btnRR = document.getElementById('btnStrategyRoundRobin');
+      if (btnKey && btnRR) {
+        if (isKeyStrategy) {
+          btnKey.className = 'px-2.5 py-1 rounded bg-cyan-950 text-cyan-300 font-bold border border-cyan-500/40 text-[11px] flex items-center gap-1 transition';
+          btnRR.className = 'px-2.5 py-1 rounded text-slate-400 hover:text-amber-300 text-[11px] flex items-center gap-1 transition ml-1';
+        } else {
+          btnKey.className = 'px-2.5 py-1 rounded text-slate-400 hover:text-cyan-300 text-[11px] flex items-center gap-1 transition';
+          btnRR.className = 'px-2.5 py-1 rounded bg-amber-950 text-amber-300 font-bold border border-amber-500/40 text-[11px] flex items-center gap-1 transition ml-1';
+        }
+      }
+
+      // 2. Update Formula Box
+      const formulaBox = document.getElementById('hashFormulaBox');
+      if (formulaBox) {
+        if (isKeyStrategy) {
+          formulaBox.innerHTML = `<span class="text-slate-400">Hashing:</span> Hash("sensor-0001") % 6 = <strong class="text-cyan-400 font-cyber">P2</strong> (Strict FIFO)`;
+        } else {
+          formulaBox.innerHTML = `<span class="text-amber-400 font-bold">Round-Robin:</span> Gói phân tán P0..P5 ngẫu nhiên &rarr; <span class="text-rose-400">Mất thứ tự!</span>`;
+        }
+      }
+
+      // 3. Highlight P2 row
+      const p2Row = document.getElementById('partRow2');
+      if (p2Row) {
+        if (isSingleTrace && isKeyStrategy) {
+          p2Row.className = 'partition-row bg-slate-950/90 border border-cyan-400 rounded px-2 py-1 flex items-center justify-between text-xs font-mono ring-2 ring-cyan-400/40 glow-cyan transition';
+        } else {
+          p2Row.className = 'partition-row bg-slate-950/90 border border-slate-800 rounded px-2 py-1 flex items-center justify-between text-xs font-mono transition';
+        }
+      }
+
+      // 4. Update Order Status Box in Stage 5
+      const orderBox = document.getElementById('orderStatusBox');
+      const orderText = document.getElementById('orderStatusText');
+      const outOfOrderBanner = document.getElementById('outOfOrderBanner');
+
+      if (!isKeyStrategy) {
+        // Round robin causes out-of-order risk!
+        if (orderBox) {
+          orderBox.className = 'p-1.5 rounded bg-rose-950/40 border border-rose-500/40 text-[10px] font-mono text-rose-300 flex items-center gap-1.5';
+          orderText.innerText = '⚠️ Out-of-Order: Race Condition!';
+        }
+        if (outOfOrderBanner) outOfOrderBanner.classList.remove('hidden');
+        appendTerminalLog('ORDER-VIOLATION', 'Chiến lược Round-Robin làm xáo trộn thứ tự: seq=15 cập nhật đè seq=14 trước khi seq=14 kịp hoàn thành!', 'error');
+      } else {
+        if (orderBox) {
+          orderBox.className = 'p-1.5 rounded bg-emerald-950/40 border border-emerald-500/30 text-[10px] font-mono text-emerald-300 flex items-center gap-1.5';
+          orderText.innerText = 'FIFO Order: Guaranteed (P2)';
+        }
+        if (outOfOrderBanner) outOfOrderBanner.classList.add('hidden');
+      }
+
+      updateSvgWires();
+    }
+
+    // ==============================================================
+    // 3. BATCH SIZE CONTROLLER & DB IOPS BOTTLENECK SIMULATOR
+    // ==============================================================
+    window.onBatchSliderChange = function(val) {
+      state.batchSize = parseInt(val) || 1;
+      document.getElementById('batchSizeValDisplay').innerText = `${state.batchSize} msgs`;
+      document.getElementById('kpiBatchBadge').innerText = `Batch: ${state.batchSize}`;
+
+      calculateDbLoadAndLatency();
+    };
+
+    function calculateDbLoadAndLatency() {
+      const batch = state.batchSize;
+      const isNoBatch = batch <= 5;
+      const isCritical = batch === 1;
+
+      // Calculate DB IOPS & CPU Load percentage
+      let loadPercent = Math.min(99, Math.max(5, Math.round((200 / batch) * 4.5 + (Math.random() * 4))));
+      if (isCritical) loadPercent = 99;
+
+      const loadBar = document.getElementById('dbLoadBar');
+      const loadText = document.getElementById('dbLoadText');
+      const subText = document.getElementById('dbLoadSubtext');
+      const dbStage = document.getElementById('pipeStageDb');
+      const dbContainer = document.getElementById('dbLoadContainer');
+
+      if (loadBar && loadText) {
+        loadBar.style.width = `${loadPercent}%`;
+
+        if (loadPercent > 80) {
+          loadBar.className = 'h-full bg-rose-500 transition-all duration-200';
+          loadText.className = 'font-cyber font-bold text-rose-400 animate-pulse';
+          loadText.innerText = `${loadPercent}% (OVERLOAD!)`;
+          subText.innerText = `${batch} msg/txn &bull; High IOPS amplification!`;
+          if (dbStage) dbStage.classList.add('animate-shake', 'border-rose-500', 'glow-crimson');
+          
+          // Kafka Lag swells up!
+          state.partitions.forEach((p, idx) => {
+            const bar = document.getElementById(`pLagBar${idx}`);
+            if (bar) {
+              bar.style.width = `${Math.min(95, 60 + idx * 6)}%`;
+              bar.className = 'h-full bg-rose-500 transition-all duration-300';
+            }
+          });
+        } else if (loadPercent > 40) {
+          loadBar.className = 'h-full bg-amber-400 transition-all duration-200';
+          loadText.className = 'font-cyber font-bold text-amber-300';
+          loadText.innerText = `${loadPercent}% (MODERATE)`;
+          subText.innerText = `${batch} msgs/txn &bull; Stable throughput`;
+          if (dbStage) dbStage.classList.remove('animate-shake', 'border-rose-500', 'glow-crimson');
+          
+          state.partitions.forEach((p, idx) => {
+            const bar = document.getElementById(`pLagBar${idx}`);
+            if (bar) {
+              bar.style.width = `${25 + idx * 4}%`;
+              bar.className = 'h-full bg-amber-400 transition-all duration-300';
+            }
+          });
+        } else {
+          loadBar.className = 'h-full bg-emerald-400 transition-all duration-200';
+          loadText.className = 'font-cyber font-bold text-emerald-400';
+          loadText.innerText = `${loadPercent}% (OPTIMAL)`;
+          subText.innerText = `${batch} msgs / batch commit &bull; Efficient IO`;
+          if (dbStage) dbStage.classList.remove('animate-shake', 'border-rose-500', 'glow-crimson');
+          
+          state.partitions.forEach((p, idx) => {
+            const bar = document.getElementById(`pLagBar${idx}`);
+            if (bar) {
+              bar.style.width = `${8 + (idx % 3) * 3}%`;
+              bar.className = 'h-full bg-purple-500 transition-all duration-300';
+            }
+          });
+        }
+      }
+
+      // Calculate End-to-End Latency Percentiles (P50, P95, P99)
+      // When batch is high, P99 latency increases (batching delay)
+      // When DB is overloaded, P99 explodes due to queuing delay!
+      let p50 = Math.round(10 + (batch * 0.12));
+      let p95 = Math.round(22 + (batch * 0.35));
+      let p99 = Math.round(35 + (batch * 0.7));
+
+      if (isCritical) {
+        p50 += 80;
+        p95 += 850;
+        p99 += 2400; // 2.4s latency due to DB write queuing!
+      } else if (state.isRebalancing) {
+        p99 += 650;
+      }
+
+      document.getElementById('metricP50').innerText = `${p50} ms`;
+      document.getElementById('metricP95').innerText = `${p95} ms`;
+      document.getElementById('metricP99').innerText = `${p99} ms`;
+
+      const badge = document.getElementById('kpiLatencyStatusBadge');
+      if (p99 > 1000) {
+        badge.className = 'text-rose-400 text-[10px] font-mono font-bold bg-rose-950/60 border border-rose-500/40 px-1.5 py-0.2 rounded';
+        badge.innerText = 'HIGH LATENCY';
+      } else if (p99 > 200) {
+        badge.className = 'text-amber-400 text-[10px] font-mono font-bold bg-amber-950/60 border border-amber-500/40 px-1.5 py-0.2 rounded';
+        badge.innerText = 'DEGRADED';
+      } else {
+        badge.className = 'text-emerald-400 text-[10px] font-mono font-bold bg-emerald-950/60 border border-emerald-500/40 px-1.5 py-0.2 rounded';
+        badge.innerText = 'OPTIMAL';
+      }
+    }
+
+    // ==============================================================
+    // 4. LIVE REDIS MEMORY & COUNTDOWN TTL INSPECTOR
+    // ==============================================================
+    window.openRedisInspectorModal = function() {
+      playSfx('click');
+      document.getElementById('redisModal').classList.remove('hidden');
+      renderRedisInspectorContent();
+    };
+
+    window.closeRedisInspectorModal = function() {
+      playSfx('click');
+      document.getElementById('redisModal').classList.add('hidden');
+    };
+
+    function renderRedisInspectorContent() {
+      const hbList = document.getElementById('redisHeartbeatList');
+      if (hbList) {
+        hbList.innerHTML = state.redisHeartbeats.map(hb => {
+          const percent = Math.max(0, Math.min(100, (hb.ttl / 30) * 100));
+          let color = 'bg-emerald-400 text-emerald-400';
+          if (hb.ttl <= 10) color = 'bg-rose-500 text-rose-400';
+          else if (hb.ttl <= 20) color = 'bg-amber-400 text-amber-300';
+
+          return `
+            <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-2 flex items-center justify-between gap-3 text-xs">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full ${hb.isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-rose-500'}"></span>
+                <span class="font-bold text-slate-200">${hb.key}</span>
+                <span class="text-[9px] px-1 rounded ${hb.isOnline ? 'bg-emerald-950 text-emerald-400' : 'bg-rose-950 text-rose-400'}">
+                  ${hb.isOnline ? 'ONLINE' : 'OFFLINE'}
+                </span>
+              </div>
+
+              <!-- Progress bar & countdown -->
+              <div class="flex items-center gap-3 flex-1 max-w-xs">
+                <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                  <div class="h-full ${color.split(' ')[0]} transition-all duration-1000" style="width: ${percent}%;"></div>
+                </div>
+                <span class="font-cyber font-bold ${color.split(' ')[1]} w-12 text-right">
+                  ${hb.ttl}s
+                </span>
+              </div>
+
+              <!-- Unplug switch -->
+              <button 
+                onclick="toggleSensorPower('${hb.deviceId}')" 
+                class="px-2 py-0.5 rounded text-[10px] font-mono border ${
+                  hb.isOnline 
+                    ? 'bg-rose-950/60 hover:bg-rose-900 text-rose-300 border-rose-700/50' 
+                    : 'bg-emerald-950/60 hover:bg-emerald-900 text-emerald-300 border-emerald-700/50'
+                }"
+              >
+                ${hb.isOnline ? 'Rút điện' : 'Cắm lại'}
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const dedupList = document.getElementById('redisDedupList');
+      if (dedupList) {
+        dedupList.innerHTML = state.redisDedupKeys.map(d => `
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5 flex items-center justify-between text-xs">
+            <div>
+              <div class="font-bold text-amber-300">${d.key}</div>
+              <div class="text-[10px] text-slate-400">Action: SET NX EX 300 &bull; Blocked count: <strong class="text-white">${d.blockedCount} trùng lặp</strong></div>
+            </div>
+            <div class="text-right">
+              <span class="px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-500/40 font-cyber font-bold">
+                TTL: ${d.ttl}s
+              </span>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    // Toggle single sensor power (Unplug / Plug)
+    window.toggleSensorPower = function(devId) {
+      playSfx('click');
+      const target = state.redisHeartbeats.find(h => h.deviceId === devId);
+      if (!target) return;
+
+      target.isOnline = !target.isOnline;
+      if (!target.isOnline) {
+        target.ttl = 0;
+        appendTerminalLog('HEARTBEAT-FAIL', `Sensor ${devId} bị mất kết nối nguồn điện. TTL expired -> Trạng thái OFFLINE.`, 'error');
+        showToast('Sensor OFFLINE', `Mất kết nối Heartbeat từ ${devId}. Redis TTL đã xóa key!`, 'error');
+      } else {
+        target.ttl = 30;
+        appendTerminalLog('HEARTBEAT-RENEW', `Sensor ${devId} đã cấp nguồn trở lại. Redis heartbeat key renewed (TTL 30s).`, 'success');
+        showToast('Sensor ONLINE', `${devId} đã kết nối lại và bắn heartbeat thành công!`, 'info');
+      }
+
+      renderRedisInspectorContent();
+    };
+
+    window.toggleSensor1Power = function() {
+      toggleSensorPower('sensor-0001');
+      const target = state.redisHeartbeats.find(h => h.deviceId === 'sensor-0001');
+      const btnText = document.getElementById('sensor1PowerText');
+      const icon = document.getElementById('sensor1PowerIcon');
+      if (btnText && target) {
+        btnText.innerText = target.isOnline ? 'Rút điện sensor-0001' : 'Cắm điện lại sensor-0001';
+        icon.className = target.isOnline ? 'fa-solid fa-power-off text-emerald-400' : 'fa-solid fa-power-off text-rose-500';
+      }
+    };
+
+    // Live TTL countdown ticking every second
+    setInterval(() => {
+      // 1. Tick heartbeats
+      state.redisHeartbeats.forEach(hb => {
+        if (hb.isOnline) {
+          // If online, simulate continuous renewal by jittering around 26-30s
+          hb.ttl = Math.max(1, hb.ttl - 1);
+          if (hb.ttl <= 25) hb.ttl = 30; // renewed by telemetry packet
+        } else {
+          hb.ttl = 0;
+        }
+      });
+
+      // 2. Tick dedup keys
+      state.redisDedupKeys.forEach(d => {
+        d.ttl = Math.max(0, d.ttl - 1);
+      });
+
+      // Update inspector modal if open
+      const modal = document.getElementById('redisModal');
+      if (modal && !modal.classList.contains('hidden')) {
+        renderRedisInspectorContent();
+      }
+    }, 1000);
+
+    // ==============================================================
+    // 5. DEAD LETTER QUEUE (DLQ) INSPECTOR & REPLAY ENGINE
+    // ==============================================================
+    window.openDlqModal = function() {
+      playSfx('click');
+      document.getElementById('dlqModal').classList.remove('hidden');
+      renderDlqTable();
+    };
+
+    window.closeDlqModal = function() {
+      playSfx('click');
+      document.getElementById('dlqModal').classList.add('hidden');
+    };
+
+    function renderDlqTable() {
+      const tbody = document.getElementById('dlqTableBody');
+      const countBadge = document.getElementById('dlqModalCountBadge');
+      const mainBadge = document.getElementById('dlqCounterBadge');
+      if (!tbody) return;
+
+      countBadge.innerText = `${state.dlqMessages.length} bản tin`;
+      mainBadge.innerText = state.dlqMessages.length;
+
+      if (state.dlqMessages.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="5" class="p-6 text-center text-slate-500 font-mono">
+              Hàng đợi Dead Letter Queue (sensor-dlq) hiện đang trống. Tuyệt vời!
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = state.dlqMessages.map(msg => `
+        <tr class="hover:bg-slate-950/50">
+          <td class="p-2.5 text-slate-400">${msg.time}</td>
+          <td class="p-2.5 font-bold text-cyan-300">${msg.deviceId}</td>
+          <td class="p-2.5 text-rose-300 font-bold">
+            temp=${msg.temperature}°C, hum=${msg.humidity}%, seq=${msg.seq}
+          </td>
+          <td class="p-2.5 text-slate-300 text-[11px]">${msg.reason}</td>
+          <td class="p-2.5 text-right">
+            <button 
+              onclick="repairAndReplayDlqMessage(${msg.id})" 
+              class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold rounded text-[11px] shadow transition flex items-center gap-1.5 ml-auto"
+            >
+              <i class="fa-solid fa-wrench"></i>
+              <span>Sửa về 45°C &amp; Replay</span>
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    // Repair & Replay DLQ Message
+    window.repairAndReplayDlqMessage = function(msgId) {
+      playSfx('success');
+      const idx = state.dlqMessages.findIndex(m => m.id === msgId);
+      if (idx === -1) return;
+
+      const msg = state.dlqMessages[idx];
+      state.dlqMessages.splice(idx, 1);
+      renderDlqTable();
+
+      // Launch visual particle animation and log
+      appendTerminalLog('DLQ-REPLAY', `Đã clamp nhiệt độ của gói tin ${msg.deviceId} từ ${msg.temperature}°C về 45.0°C.`, 'warn');
+      appendTerminalLog('KAFKA-RAW', `Bơm lại bản tin đã sửa thành công vào topic 'sensor-raw'.`, 'purple');
+      appendTerminalLog('TIMESCALEDB', `DB Writer đã batch commit bản tin được giải cứu vào hypertable 'sensor_data'!`, 'success');
+
+      showToast('Replay Thành Công!', `Bản tin từ ${msg.deviceId} đã được sửa về 45.0°C và ghi vào TimescaleDB.`, 'info');
+
+      // Increment TimescaleDB counter by 1
+      state.mockState.totalRecords += 1;
+      animateCounter('kpiTotalRecords', state.mockState.totalRecords);
+      document.getElementById('stage5RowsPreview').innerText = state.mockState.totalRecords.toLocaleString();
+    };
+
+    // ==============================================================
+    // 6. BACKEND API CLIENT & REALTIME SYNC
+    // ==============================================================
+    async function testBackendConnection() {
+      try {
+        const res = await fetch(`${state.apiUrl}/stats/summary`, { signal: AbortSignal.timeout(2000) });
+        if (res.ok) {
+          setConnectionStatus('ONLINE (LIVE API)', 'emerald');
+          return true;
+        }
+      } catch (err) {}
+      return false;
+    }
+
+    function setConnectionStatus(text, color = 'emerald') {
+      const badge = document.getElementById('connectionStatusBadge');
+      const textEl = document.getElementById('connectionStatusText');
+      if (!badge || !textEl) return;
+      textEl.innerText = text;
+
+      if (color === 'emerald') {
+        badge.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-emerald-950/60 border border-emerald-500/40 text-emerald-400 cursor-pointer hover:bg-emerald-900/50 transition';
+        const toggle = document.getElementById('mockModeToggle');
+        if (toggle && toggle.checked) toggle.checked = false;
+        state.isMockMode = false;
+      } else if (color === 'amber') {
+        badge.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-amber-950/60 border border-amber-500/40 text-amber-300 cursor-pointer hover:bg-amber-900/50 transition';
+      } else {
+        badge.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-rose-950/60 border border-rose-500/40 text-rose-400 cursor-pointer hover:bg-rose-900/50 transition';
+      }
+    }
+
+    async function fetchDevicesStatus() {
+      if (state.isMockMode) return getMockDevicesStatus();
+      try {
+        const res = await fetch(`${state.apiUrl}/devices/status`, { signal: AbortSignal.timeout(2500) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        setConnectionStatus('ONLINE (LIVE API)', 'emerald');
+        return data.devices || [];
+      } catch (err) {
+        console.warn('Backend unavailable, falling back to Mock Mode:', err.message);
+        enableMockModeAutomatic('Không thể kết nối FastAPI tại ' + state.apiUrl + '. Đã kích hoạt Mock Mode.');
+        return getMockDevicesStatus();
+      }
+    }
+
+    async function fetchSystemSummary() {
+      if (state.isMockMode) return getMockSystemSummary();
+      try {
+        const res = await fetch(`${state.apiUrl}/stats/summary`, { signal: AbortSignal.timeout(2500) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        setConnectionStatus('ONLINE (LIVE API)', 'emerald');
+        return await res.json();
+      } catch (err) {
+        return getMockSystemSummary();
+      }
+    }
+
+    async function fetchDeviceHistory(deviceId) {
+      if (state.isMockMode) return getMockDeviceHistory(deviceId);
+      try {
+        const res = await fetch(`${state.apiUrl}/devices/${deviceId}/history?limit=20`, { signal: AbortSignal.timeout(2500) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      } catch (err) {
+        return getMockDeviceHistory(deviceId);
+      }
+    }
+
+    // Trigger Chaos Duplicate Test (`POST /chaos/duplicate`)
+    async function triggerChaosDuplicate() {
+      playSfx('duplicate');
+      
+      const pRedis = document.getElementById('pipeRedisCard');
+      if (pRedis) {
+        pRedis.classList.add('bg-amber-500/40', 'glow-amber', 'animate-bounce');
+        setTimeout(() => pRedis.classList.remove('bg-amber-500/40', 'glow-amber', 'animate-bounce'), 2500);
+      }
+
+      appendTerminalLog('CHAOS-TEST', 'Bắn 10 gói tin trùng lặp (seq=999999) tới HAProxy:1883...', 'warn');
+
+      if (state.isMockMode) {
+        await new Promise(r => setTimeout(r, 400));
+        handleDuplicateResponse({
+          status: 'success',
+          action: 'DUPLICATE_STORM',
+          sent_packets: 10,
+          expected_db_saved: 1,
+          blocked_by_redis: 9,
+          message: 'Đã bắn 10 gói tin trùng (seq=999999). Redis Dedup đã chặn 9 gói!'
+        });
+        return;
+      }
+
+      try {
+        const res = await fetch(`${state.apiUrl}/chaos/duplicate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(4000)
+        });
+        const data = await res.json();
+        handleDuplicateResponse(data);
+      } catch (err) {
+        appendTerminalLog('CHAOS-ERR', `Lỗi: ${err.message}`, 'error');
+        showToast('Lỗi Kết Nối', `Không thể gọi API: ${err.message}`, 'error');
+      }
+    }
+
+    function handleDuplicateResponse(data) {
+      showToast('Kịch Bản Trùng Lặp Thành Công', data.message, 'warn');
+      appendTerminalLog('REDIS-DEDUP', `Key "dedup:sensor-0001:999999" -> SET NX EX 300: 1 gói lưu, ${data.blocked_by_redis} gói BỊ CHẶN!`, 'warn');
+      appendTerminalLog('TIMESCALEDB', `Hypertable sensor_data chỉ nhận 1 bản ghi duy nhất. Idempotency ĐẠT 100%!`, 'success');
+
+      // Update dedup keys list in state
+      const existing = state.redisDedupKeys.find(k => k.key.includes('999999'));
+      if (existing) {
+        existing.ttl = 300;
+        existing.blockedCount += 9;
+      } else {
+        state.redisDedupKeys.unshift({ key: 'dedup:sensor-0001:999999', ttl: 300, locked: true, blockedCount: 9 });
+      }
+    }
+
+    // Trigger Chaos DLQ Test (`POST /chaos/dlq`)
+    async function triggerChaosDlq() {
+      playSfx('dlq');
+      
+      const pDlq = document.getElementById('pipeKafkaDlqBox');
+      if (pDlq) {
+        pDlq.classList.add('bg-rose-600', 'text-white', 'glow-crimson', 'animate-bounce');
+        setTimeout(() => pDlq.classList.remove('bg-rose-600', 'text-white', 'glow-crimson', 'animate-bounce'), 3000);
+      }
+
+      appendTerminalLog('CHAOS-TEST', 'Bắn poison pill nhiệt độ 500°C (seq=888888) vào đường truyền MQTT...', 'error');
+
+      // Add to internal DLQ list
+      state.dlqMessages.unshift({
+        id: Date.now(),
+        time: new Date().toLocaleTimeString(),
+        deviceId: 'sensor-0001',
+        temperature: 500.0,
+        humidity: 65.0,
+        seq: 888888,
+        reason: 'Validation failed: Temperature 500.0°C exceeds safe range [-50°C, 100°C]'
+      });
+      document.getElementById('dlqCounterBadge').innerText = state.dlqMessages.length;
+
+      if (state.isMockMode) {
+        await new Promise(r => setTimeout(r, 400));
+        handleDlqResponse({
+          status: 'success',
+          action: 'DLQ_POISON_PILL',
+          payload_temp: 500.0,
+          routed_to: 'sensor-dlq',
+          message: 'Đã bắn bản tin lỗi (500°C). Ingestion Worker đã cô lập sang Kafka topic "sensor-dlq"!'
+        });
+        return;
+      }
+
+      try {
+        const res = await fetch(`${state.apiUrl}/chaos/dlq`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(4000)
+        });
+        const data = await res.json();
+        handleDlqResponse(data);
+      } catch (err) {
+        appendTerminalLog('CHAOS-ERR', `Lỗi: ${err.message}`, 'error');
+        showToast('Lỗi Kết Nối', `Không thể gọi API: ${err.message}`, 'error');
+      }
+    }
+
+    function handleDlqResponse(data) {
+      showToast('Kịch Bản DLQ Đã Kích Hoạt', data.message, 'error');
+      appendTerminalLog('WORKER-VALIDATION', `Phát hiện giá trị bất thường: Temperature = ${data.payload_temp}°C (ngưỡng an toàn: -50°C -> 100°C)`, 'error');
+      appendTerminalLog('KAFKA-DLQ', `Đã tự động cô lập payload sang topic "${data.routed_to}". Bấm "Soi & Replay" để xem!`, 'error');
+    }
+
+    // Mock Mode Generators
+    function enableMockModeAutomatic(reason) {
+      if (!state.isMockMode) {
+        state.isMockMode = true;
+        const toggle = document.getElementById('mockModeToggle');
+        if (toggle) toggle.checked = true;
+        setConnectionStatus('MOCK DATA MODE', 'amber');
+        appendTerminalLog('SYSTEM', reason, 'warn');
+        showToast('Mock Data Active', reason, 'warn');
+      }
+    }
+
+    function getMockDevicesStatus() {
+      const nowSec = Math.floor(Date.now() / 1000);
+      state.mockState.devices.forEach((d) => {
+        d.seq += 1;
+        const deltaT = (Math.random() - 0.49) * 0.4;
+        d.temperature = Math.max(18, Math.min(38, +(d.temperature + deltaT).toFixed(2)));
+        const deltaH = (Math.random() - 0.49) * 0.6;
+        d.humidity = Math.max(40, Math.min(85, +(d.humidity + deltaH).toFixed(2)));
+        d.last_seen = nowSec;
+        d.ts = Date.now();
+        d.status = 'ONLINE';
+      });
+      return [...state.mockState.devices];
+    }
+
+    function getMockSystemSummary() {
+      const increment = 15 + Math.floor(Math.random() * 15);
+      state.mockState.totalRecords += increment;
+      return {
+        total_records_in_timescaledb: state.mockState.totalRecords,
+        timestamp: Math.floor(Date.now() / 1000)
+      };
+    }
+
+    function getMockDeviceHistory(deviceId) {
+      if (!state.mockState.historyMap[deviceId]) {
+        const list = [];
+        const baseTemp = 24.5 + (parseInt(deviceId.replace(/\D/g, '')) % 5);
+        const baseHum = 62.0 + (parseInt(deviceId.replace(/\D/g, '')) % 7);
+        const now = Date.now();
+
+        for (let i = 19; i >= 0; i--) {
+          const tTime = new Date(now - i * 5000).toISOString();
+          const seq = 8076 - i;
+          list.push({ time: tTime, metric: 'temperature', value: +(baseTemp + (Math.sin(i) * 1.5) + (Math.random() * 0.4)).toFixed(2), seq });
+          list.push({ time: tTime, metric: 'humidity', value: +(baseHum + (Math.cos(i) * 3) + (Math.random() * 0.6)).toFixed(2), seq });
+        }
+        state.mockState.historyMap[deviceId] = list;
+      } else {
+        const list = state.mockState.historyMap[deviceId];
+        const lastSeq = (list[list.length - 1]?.seq || 8076) + 1;
+        const targetDev = state.mockState.devices.find(d => d.device_id === deviceId);
+        const curTemp = targetDev ? targetDev.temperature : 26.0;
+        const curHum = targetDev ? targetDev.humidity : 65.0;
+        const nowStr = new Date().toISOString();
+        list.push({ time: nowStr, metric: 'temperature', value: curTemp, seq: lastSeq });
+        list.push({ time: nowStr, metric: 'humidity', value: curHum, seq: lastSeq });
+        while (list.length > 40) list.shift();
+      }
+
+      return {
+        device_id: deviceId,
+        count: state.mockState.historyMap[deviceId].length,
+        history: state.mockState.historyMap[deviceId]
+      };
+    }
+
+    // ==============================================================
+    // 7. CHART & UI RENDERING
+    // ==============================================================
+    function renderDeviceCards(devices) {
+      const container = document.getElementById('deviceGridContainer');
+      if (!container) return;
+
+      if (!devices || devices.length === 0) {
+        container.innerHTML = `<div class="col-span-2 py-8 text-center text-slate-500 font-mono text-xs">Không có thiết bị trong Redis Shadow</div>`;
+        return;
+      }
+
+      let onlineCount = 0;
+      container.innerHTML = devices.map(dev => {
+        const isSelected = dev.device_id === state.selectedDeviceId;
+        const isOnline = dev.status === 'ONLINE';
+        if (isOnline) onlineCount++;
+
+        let tempColor = 'text-cyan-400';
+        if (dev.temperature > 32) tempColor = 'text-amber-400';
+        if (dev.temperature > 40) tempColor = 'text-rose-400';
+
+        return `
+          <div 
+            onclick="selectDevice('${dev.device_id}')"
+            class="cursor-pointer rounded-xl p-3 transition-all duration-200 border text-left select-none relative overflow-hidden group ${
+              isSelected 
+                ? 'bg-cyan-950/40 border-cyan-400 shadow-lg shadow-cyan-500/20 glow-cyan' 
+                : 'bg-slate-900/80 border-slate-800/90 hover:border-slate-700 hover:bg-slate-800/60'
+            }"
+          >
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full ${isSelected ? 'bg-cyan-400 animate-ping' : 'bg-slate-500'}"></span>
+                <span class="font-cyber text-xs font-bold ${isSelected ? 'text-cyan-300' : 'text-slate-200'}">
+                  ${dev.device_id}
+                </span>
+              </div>
+              <span class="px-2 py-0.5 text-[10px] font-mono font-bold rounded-full flex items-center gap-1 ${
+                isOnline 
+                  ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-500/30' 
+                  : 'bg-rose-950/80 text-rose-400 border border-rose-500/30'
+              }">
+                <span class="w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-rose-500'}"></span>
+                ${dev.status}
+              </span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 text-xs font-mono my-1.5 bg-slate-950/50 p-2 rounded-lg border border-slate-900">
+              <div>
+                <div class="text-[9px] text-slate-500">TEMP</div>
+                <div class="font-cyber font-bold ${tempColor} text-sm">
+                  ${dev.temperature != null ? dev.temperature.toFixed(1) : '--'} <span class="text-[10px]">°C</span>
+                </div>
+              </div>
+              <div>
+                <div class="text-[9px] text-slate-500">HUMIDITY</div>
+                <div class="font-cyber font-bold text-purple-300 text-sm">
+                  ${dev.humidity != null ? dev.humidity.toFixed(1) : '--'} <span class="text-[10px]">%</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between text-[10px] font-mono text-slate-400 mt-2">
+              <span>Seq: <strong class="text-slate-300">${dev.seq ?? '--'}</strong></span>
+              <span class="text-[9px] text-slate-500">${dev.site || 'hanoi-01'}</span>
+            </div>
+
+            <div class="w-full bg-slate-800 h-1 rounded-full mt-2 overflow-hidden">
+              <div class="h-full ${isOnline ? 'bg-emerald-400 w-full animate-pulse' : 'bg-rose-600 w-1/4'}"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('kpiOnlineCount').innerText = onlineCount;
+      document.getElementById('kpiTotalCount').innerText = devices.length;
+      document.getElementById('lastDeviceSyncTime').innerText = 'Đồng bộ: ' + new Date().toLocaleTimeString();
+    }
+
+    window.selectDevice = function(deviceId) {
+      if (state.selectedDeviceId === deviceId) return;
+      playSfx('click');
+      state.selectedDeviceId = deviceId;
+      document.getElementById('selectedDeviceBadge').innerText = deviceId;
+      renderDeviceCards(state.devices);
+      refreshChartData(deviceId);
+    };
+
+    async function refreshChartData(deviceId) {
+      const loading = document.getElementById('chartLoadingOverlay');
+      if (loading) loading.classList.remove('hidden');
+      try {
+        const historyData = await fetchDeviceHistory(deviceId);
+        renderHistoryOnChart(historyData);
+      } catch (err) {
+        console.error('Error refreshing chart:', err);
+      } finally {
+        if (loading) loading.classList.add('hidden');
+      }
+    }
+
+    function renderHistoryOnChart(data) {
+      if (!state.chartInstance || !data || !data.history) return;
+      const history = data.history || [];
+      const timeMap = {};
+
+      history.forEach(item => {
+        const t = item.time;
+        if (!timeMap[t]) timeMap[t] = { time: t, seq: item.seq, temp: null, hum: null };
+        if (item.metric === 'temperature') timeMap[t].temp = item.value;
+        if (item.metric === 'humidity') timeMap[t].hum = item.value;
+      });
+
+      const sortedPoints = Object.values(timeMap).sort((a, b) => new Date(a.time) - new Date(b.time));
+      const labels = sortedPoints.map(p => {
+        const d = new Date(p.time);
+        return isNaN(d.getTime()) ? p.time : d.toTimeString().split(' ')[0];
+      });
+
+      const tempData = sortedPoints.map(p => p.temp);
+      const humData = sortedPoints.map(p => p.hum);
+
+      state.chartInstance.data.labels = labels;
+      state.chartInstance.data.datasets[0].data = tempData;
+      state.chartInstance.data.datasets[1].data = humData;
+      state.chartInstance.update();
+
+      const validTemps = tempData.filter(v => v !== null && !isNaN(v));
+      const validHums = humData.filter(v => v !== null && !isNaN(v));
+
+      const curTemp = validTemps.length > 0 ? validTemps[validTemps.length - 1] : null;
+      const curHum = validHums.length > 0 ? validHums[validHums.length - 1] : null;
+
+      document.getElementById('statCurTemp').innerText = curTemp != null ? `${curTemp.toFixed(1)} °C` : '-- °C';
+      document.getElementById('statCurHum').innerText = curHum != null ? `${curHum.toFixed(1)} %` : '-- %';
+
+      if (validTemps.length > 0) {
+        document.getElementById('statTempRange').innerText = `${Math.min(...validTemps).toFixed(1)} / ${Math.max(...validTemps).toFixed(1)} °C`;
+      }
+      if (validHums.length > 0) {
+        document.getElementById('statHumRange').innerText = `${Math.min(...validHums).toFixed(1)} / ${Math.max(...validHums).toFixed(1)} %`;
+      }
+
+      const curDev = state.devices.find(d => d.device_id === state.selectedDeviceId);
+      if (curDev) {
+        document.getElementById('selectedDeviceSeq').innerText = curDev.seq ?? '--';
+        document.getElementById('selectedDeviceLastSeen').innerText = new Date().toLocaleTimeString();
+        document.getElementById('selectedDeviceSite').innerHTML = `Site: <span class="text-slate-200">${curDev.site || 'hanoi-01'}</span>`;
+      }
+    }
+
+    // Chart Initialization
+    function initChart() {
+      const ctx = document.getElementById('realtimeTelemetryChart').getContext('2d');
+      const tempGradient = ctx.createLinearGradient(0, 0, 0, 320);
+      tempGradient.addColorStop(0, 'rgba(0, 242, 254, 0.35)');
+      tempGradient.addColorStop(1, 'rgba(0, 242, 254, 0.0)');
+
+      const humGradient = ctx.createLinearGradient(0, 0, 0, 320);
+      humGradient.addColorStop(0, 'rgba(168, 85, 247, 0.35)');
+      humGradient.addColorStop(1, 'rgba(168, 85, 247, 0.0)');
+
+      state.chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [
+            {
+              label: 'Nhiệt độ (°C)',
+              data: [],
+              borderColor: '#00f2fe',
+              backgroundColor: tempGradient,
+              borderWidth: 2.5,
+              tension: 0.35,
+              fill: true,
+              yAxisID: 'yTemp',
+              pointRadius: 4,
+              pointHoverRadius: 6,
+              pointBackgroundColor: '#00f2fe',
+              pointBorderColor: '#070a10',
+              pointBorderWidth: 2
+            },
+            {
+              label: 'Độ ẩm (%)',
+              data: [],
+              borderColor: '#a855f7',
+              backgroundColor: humGradient,
+              borderWidth: 2.5,
+              tension: 0.35,
+              fill: true,
+              yAxisID: 'yHum',
+              pointRadius: 4,
+              pointHoverRadius: 6,
+              pointBackgroundColor: '#a855f7',
+              pointBorderColor: '#070a10',
+              pointBorderWidth: 2
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              display: true,
+              position: 'top',
+              labels: {
+                color: '#94a3b8',
+                font: { family: 'JetBrains Mono', size: 11 },
+                usePointStyle: true,
+                boxWidth: 8
+              }
+            },
+            tooltip: {
+              backgroundColor: 'rgba(13, 19, 34, 0.95)',
+              titleColor: '#38bdf8',
+              titleFont: { family: 'JetBrains Mono', size: 11 },
+              bodyFont: { family: 'JetBrains Mono', size: 11 },
+              borderColor: 'rgba(56, 189, 248, 0.3)',
+              borderWidth: 1,
+              padding: 10
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: 'rgba(51, 65, 85, 0.25)' },
+              ticks: { color: '#64748b', font: { family: 'JetBrains Mono', size: 10 }, maxRotation: 0 }
+            },
+            yTemp: {
+              type: 'linear',
+              position: 'left',
+              title: { display: true, text: 'Nhiệt độ (°C)', color: '#00f2fe', font: { family: 'JetBrains Mono', size: 10 } },
+              grid: { color: 'rgba(51, 65, 85, 0.25)' },
+              ticks: { color: '#00f2fe', font: { family: 'JetBrains Mono', size: 10 } },
+              min: 15, max: 45
+            },
+            yHum: {
+              type: 'linear',
+              position: 'right',
+              title: { display: true, text: 'Độ ẩm (%)', color: '#a855f7', font: { family: 'JetBrains Mono', size: 10 } },
+              grid: { drawOnChartArea: false },
+              ticks: { color: '#a855f7', font: { family: 'JetBrains Mono', size: 10 } },
+              min: 30, max: 95
+            }
+          }
+        }
+      });
+    }
+
+    function updateChartFilter() {
+      if (!state.chartInstance) return;
+      const isBoth = state.metricFilter === 'both';
+      const isTempOnly = state.metricFilter === 'temp';
+      const isHumOnly = state.metricFilter === 'hum';
+
+      state.chartInstance.setDatasetVisibility(0, isBoth || isTempOnly);
+      state.chartInstance.setDatasetVisibility(1, isBoth || isHumOnly);
+      state.chartInstance.update();
+
+      document.getElementById('btnViewBoth').className = isBoth
+        ? 'px-2 py-1 rounded bg-cyan-950 text-cyan-300 font-bold border border-cyan-500/40 text-[11px]'
+        : 'px-2 py-1 rounded text-slate-400 hover:text-cyan-300 text-[11px]';
+      document.getElementById('btnViewTempOnly').className = isTempOnly
+        ? 'px-2 py-1 rounded bg-cyan-950 text-cyan-300 font-bold border border-cyan-500/40 text-[11px]'
+        : 'px-2 py-1 rounded text-slate-400 hover:text-cyan-300 text-[11px]';
+      document.getElementById('btnViewHumOnly').className = isHumOnly
+        ? 'px-2 py-1 rounded bg-cyan-950 text-cyan-300 font-bold border border-cyan-500/40 text-[11px]'
+        : 'px-2 py-1 rounded text-slate-400 hover:text-cyan-300 text-[11px]';
+    }
+
+    // Periodic Sync
+    async function syncRealtime() {
+      try {
+        const summary = await fetchSystemSummary();
+        if (summary && summary.total_records_in_timescaledb !== undefined) {
+          const total = summary.total_records_in_timescaledb;
+          if (state.lastTotalRecords > 0) {
+            const delta = total - state.lastTotalRecords;
+            const rate = Math.round(delta / (state.pollIntervalMs / 1000));
+            state.recordsGrowthRate = rate >= 0 ? rate : 0;
+            document.getElementById('dbGrowthRate').innerText = `+${state.recordsGrowthRate} rec/s`;
+            const throughput = Math.max(1, Math.round(state.recordsGrowthRate * 1.5));
+            document.getElementById('kpiThroughput').innerText = throughput;
+          }
+          state.lastTotalRecords = total;
+          animateCounter('kpiTotalRecords', total);
+          document.getElementById('stage5RowsPreview').innerText = Number(total).toLocaleString();
+        }
+
+        const devices = await fetchDevicesStatus();
+        state.devices = devices;
+        renderDeviceCards(devices);
+
+        if (state.selectedDeviceId) {
+          refreshChartData(state.selectedDeviceId);
+        }
+
+        calculateDbLoadAndLatency();
+      } catch (err) {
+        console.warn('Sync cycle error:', err);
+      }
+    }
+
+    function startPolling() {
+      if (state.pollTimer) clearInterval(state.pollTimer);
+      syncRealtime();
+      state.pollTimer = setInterval(syncRealtime, state.pollIntervalMs);
+    }
+
+    // ==============================================================
+    // 8. DOM INITIALIZATION & EVENT LISTENERS
+    // ==============================================================
+    document.addEventListener('DOMContentLoaded', async () => {
+      // 1. Setup API input from localStorage
+      const apiInput = document.getElementById('apiUrlInput');
+      if (apiInput) {
+        apiInput.value = state.apiUrl;
+        document.getElementById('btnSaveApi').addEventListener('click', () => {
+          playSfx('click');
+          state.apiUrl = apiInput.value.trim().replace(/\/$/, '');
+          localStorage.setItem('iot_api_url', state.apiUrl);
+          showToast('Cập nhật API URL', `Đã lưu API: ${state.apiUrl}. Đang kết nối lại...`, 'info');
+          startPolling();
+        });
+      }
+
+      // 2. Mock mode toggle
+      const mockToggle = document.getElementById('mockModeToggle');
+      if (mockToggle) {
+        mockToggle.addEventListener('change', (e) => {
+          playSfx('click');
+          state.isMockMode = e.target.checked;
+          if (state.isMockMode) {
+            setConnectionStatus('MOCK DATA MODE', 'amber');
+            appendTerminalLog('SYSTEM', 'Đã chuyển sang chế độ Dữ liệu Giả lập (Mock Data Mode)', 'warn');
+            showToast('Chế độ Giả Lập Bật', 'Dữ liệu đang được sinh tự động mô phỏng luồng 10 cảm biến.', 'warn');
+          } else {
+            setConnectionStatus('CHECKING...', 'emerald');
+            appendTerminalLog('SYSTEM', `Đang kết nối lại Backend thực tế tại ${state.apiUrl}...`, 'info');
+            syncRealtime();
+          }
+        });
+      }
+
+      // 3. Audio toggle
+      const audioBtn = document.getElementById('btnToggleAudio');
+      if (audioBtn) {
+        audioBtn.addEventListener('click', () => {
+          state.audioEnabled = !state.audioEnabled;
+          const icon = document.getElementById('audioIcon');
+          if (state.audioEnabled) {
+            icon.className = 'fa-solid fa-volume-high text-cyan-400';
+            playSfx('click');
+            showToast('Audio SFX', 'Hiệu ứng âm thanh SCADA đã BẬT', 'info');
+          } else {
+            icon.className = 'fa-solid fa-volume-xmark text-slate-500';
+            showToast('Audio SFX', 'Hiệu ứng âm thanh SCADA đã TẮT', 'info');
+          }
+        });
+      }
+
+      // 4. Refresh button
+      const refreshBtn = document.getElementById('btnRefreshNow');
+      if (refreshBtn) {
+        refreshBtn.addEventListener('click', () => {
+          playSfx('click');
+          syncRealtime();
+          showToast('Đồng Bộ Dữ Liệu', 'Đã làm mới dữ liệu từ Redis và TimescaleDB', 'info');
+        });
+      }
+
+      // 5. Connection badge click reconnect
+      const connBadge = document.getElementById('connectionStatusBadge');
+      if (connBadge) {
+        connBadge.addEventListener('click', async () => {
+          playSfx('click');
+          state.isMockMode = false;
+          const toggle = document.getElementById('mockModeToggle');
+          if (toggle) toggle.checked = false;
+          setConnectionStatus('CONNECTING...', 'emerald');
+          showToast('Đang kết nối lại', 'Kiểm tra kết nối Live API tại ' + state.apiUrl, 'info');
+          await syncRealtime();
+        });
+      }
+
+      // 6. Packet Tracer & Strategy controls
+      document.getElementById('tracerSelect').addEventListener('change', (e) => {
+        playSfx('click');
+        state.tracerDevice = e.target.value;
+        updateTracerUI();
+        showToast('Chế Độ Soi Chiếu', `Đang theo dõi đường truyền: ${e.target.value}`, 'info');
+      });
+
+      document.getElementById('btnStrategyKey').addEventListener('click', () => {
+        playSfx('click');
+        state.partitionStrategy = 'key';
+        updateTracerUI();
+        showToast('Chiến Lược Hashing Key', 'Key=device_id: Gói tin của cùng 1 thiết bị luôn vào đúng 1 Partition (FIFO).', 'info');
+      });
+
+      document.getElementById('btnStrategyRoundRobin').addEventListener('click', () => {
+        playSfx('alarm');
+        state.partitionStrategy = 'roundrobin';
+        updateTracerUI();
+        showToast('Chiến Lược Round-Robin', 'Cảnh báo: Bản tin bị rải rác nhiều partition gây đảo lộn thứ tự ghi DB!', 'warn');
+      });
+
+      // 7. Chart Filters
+      document.getElementById('btnViewBoth').addEventListener('click', () => { playSfx('click'); state.metricFilter = 'both'; updateChartFilter(); });
+      document.getElementById('btnViewTempOnly').addEventListener('click', () => { playSfx('click'); state.metricFilter = 'temp'; updateChartFilter(); });
+      document.getElementById('btnViewHumOnly').addEventListener('click', () => { playSfx('click'); state.metricFilter = 'hum'; updateChartFilter(); });
+
+      // 8. Chaos buttons
+      document.getElementById('btnChaosDuplicate').addEventListener('click', triggerChaosDuplicate);
+      document.getElementById('btnChaosDlq').addEventListener('click', triggerChaosDlq);
+
+      // 9. Docker Cheatsheet modal
+      const guideModal = document.getElementById('guideModal');
+      document.getElementById('btnOpenGuideModal').addEventListener('click', () => { playSfx('click'); guideModal.classList.remove('hidden'); });
+      document.getElementById('btnCloseModal').addEventListener('click', () => { playSfx('click'); guideModal.classList.add('hidden'); });
+      document.getElementById('btnDoneModal').addEventListener('click', () => { playSfx('click'); guideModal.classList.add('hidden'); });
+
+      // 10. Terminal controls
+      document.getElementById('btnClearLog').addEventListener('click', () => {
+        playSfx('click');
+        document.getElementById('terminalLogBox').innerHTML = '';
+        appendTerminalLog('SYS', 'Đã dọn dẹp console log.', 'info');
+      });
+      document.getElementById('autoScrollToggle').addEventListener('change', (e) => { state.autoScrollLogs = e.target.checked; });
+
+      // 11. Window resize updates SVG wires
+      window.addEventListener('resize', updateSvgWires);
+
+      // 12. Initialize X-Ray components
+      calculatePartitionAssignment();
+      renderWritersCards();
+      initChart();
+      updateTracerUI();
+      calculateDbLoadAndLatency();
+
+      // Draw SVG wires after DOM layout stabilizes
+      setTimeout(updateSvgWires, 250);
+
+      // 13. Terminal initial logs
+      appendTerminalLog('INIT', 'Khởi tạo DEEP DISTRIBUTED SYSTEMS X-RAY SIMULATOR v2.5...', 'info');
+      appendTerminalLog('TOPOLOGY', 'Kiểm tra 5 tầng kiến trúc: 10 Edge Sensors &bull; HAProxy/EMQX &bull; Kafka 6P &bull; 2 Writers &bull; Redis &bull; TimescaleDB', 'info');
+      appendTerminalLog('HASHING', 'Key=device_id enabled: Partition = Hash(device_id) % 6 (sensor-0001 -> P2)', 'success');
+
+      // 14. Initial Connection Check
+      const isOnline = await testBackendConnection();
+      if (!isOnline) {
+        enableMockModeAutomatic('FastAPI tại http://localhost:8000 chưa khởi động. Tự động bật Mock Mode để Live Demo mượt mà!');
+      } else {
+        state.isMockMode = false;
+        const mockToggle = document.getElementById('mockModeToggle');
+        if (mockToggle) mockToggle.checked = false;
+        setConnectionStatus('ONLINE (LIVE API)', 'emerald');
+        appendTerminalLog('SYSTEM', 'Đã kết nối thành công FastAPI Backend tại ' + state.apiUrl, 'success');
+      }
+
+      startPolling();
+    });
+  </script>
+</body>
+</html>
